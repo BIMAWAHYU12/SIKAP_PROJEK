@@ -1,0 +1,15 @@
+# Environment & Konfigurasi Lokal
+.env
+backend/.env
+frontend/.env
+
+# Dependencies & Build
+backend/vendor/
+frontend/node_modules/
+frontend/dist/
+
+# Cache & Log
+backend/storage/*.key
+backend/storage/logs/*
+.DS_Store
+Thumbs.db
