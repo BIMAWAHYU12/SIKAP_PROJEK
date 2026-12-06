@@ -1,0 +1,330 @@
+
+import {
+  FileText,
+  MessageSquare,
+  Vote,
+  ClipboardList,
+  CalendarDays,
+  AlertTriangle,
+  Users,
+  Plus,
+  ArrowUpRight,
+  Clock,
+  CheckCircle2
+} from 'lucide-react';
+
+import DashboardLayout from '../../layouts/DashboardLayout';
+const statistics = [
+  {
+    title: 'Total Informasi',
+    value: '24',
+    description: 'Informasi telah diterbitkan',
+    icon: FileText,
+    color: 'blue'
+  },
+  {
+    title: 'Postingan Warga',
+    value: '86',
+    description: 'Total aspirasi dan diskusi',
+    icon: MessageSquare,
+    color: 'orange'
+  },
+  {
+    title: 'Petisi Aktif',
+    value: '12',
+    description: 'Petisi sedang berlangsung',
+    icon: Vote,
+    color: 'green'
+  },
+  {
+    title: 'Laporan Masuk',
+    value: '8',
+    description: 'Menunggu penanganan',
+    icon: AlertTriangle,
+    color: 'red'
+  }
+];
+
+const managementMenus = [
+  {
+    title: 'Kelola Informasi',
+    description: 'Buat dan perbarui informasi resmi untuk warga.',
+    icon: FileText,
+    path: '/informasi',
+    color: 'blue'
+  },
+  {
+    title: 'Moderasi Postingan',
+    description: 'Pantau dan moderasi aspirasi warga.',
+    icon: MessageSquare,
+    path: '/media-sosial',
+    color: 'orange'
+  },
+  {
+    title: 'Kelola Petisi & Polling',
+    description: 'Kelola petisi dan polling masyarakat.',
+    icon: Vote,
+    path: '/petisi',
+    color: 'green'
+  },
+  {
+    title: 'Kelola Panggung Aksi',
+    description: 'Atur kegiatan dan partisipasi warga.',
+    icon: CalendarDays,
+    path: '/panggung-aksi',
+    color: 'purple'
+  },
+  {
+    title: 'Laporan Warga',
+    description: 'Periksa dan tindak lanjuti laporan masuk.',
+    icon: ClipboardList,
+    path: '/laporan',
+    color: 'red'
+  }
+];
+
+const recentActivities = [
+  {
+    title: 'Laporan baru diterima',
+    description: 'Laporan fasilitas umum dari warga',
+    time: '10 menit lalu',
+    status: 'Menunggu'
+  },
+  {
+    title: 'Informasi berhasil diterbitkan',
+    description: 'Pembaruan informasi pelayanan publik',
+    time: '1 jam lalu',
+    status: 'Selesai'
+  },
+  {
+    title: 'Petisi baru dibuat',
+    description: 'Aspirasi mengenai lingkungan',
+    time: '3 jam lalu',
+    status: 'Aktif'
+  }
+];
+
+function StatisticCard({ item }) {
+  const Icon = item.icon;
+
+  const colorClasses = {
+    blue: 'bg-blue-50 text-blue-600',
+    orange: 'bg-orange-50 text-orange-600',
+    green: 'bg-green-50 text-green-600',
+    red: 'bg-red-50 text-red-600'
+  };
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-sm font-medium text-slate-500">
+            {item.title}
+          </p>
+
+          <h3 className="mt-2 text-3xl font-bold text-slate-800">
+            {item.value}
+          </h3>
+        </div>
+
+        <div className={`rounded-xl p-3 ${colorClasses[item.color]}`}>
+          <Icon size={23} />
+        </div>
+      </div>
+
+      <p className="mt-3 text-xs text-slate-500">
+        {item.description}
+      </p>
+    </div>
+  );
+}
+
+function ManagementCard({ item }) {
+  const Icon = item.icon;
+
+  const colorClasses = {
+    blue: 'bg-blue-50 text-blue-600',
+    orange: 'bg-orange-50 text-orange-600',
+    green: 'bg-green-50 text-green-600',
+    purple: 'bg-purple-50 text-purple-600',
+    red: 'bg-red-50 text-red-600'
+  };
+
+  return (
+    <a
+      href={item.path}
+      className="group rounded-xl border border-slate-200 bg-white p-5 transition hover:-translate-y-1 hover:border-blue-300 hover:shadow-md"
+    >
+      <div className="flex items-start justify-between">
+        <div className={`rounded-xl p-3 ${colorClasses[item.color]}`}>
+          <Icon size={23} />
+        </div>
+
+        <ArrowUpRight
+          size={20}
+          className="text-slate-400 transition group-hover:text-blue-600"
+        />
+      </div>
+
+      <h3 className="mt-4 font-semibold text-slate-800">
+        {item.title}
+      </h3>
+
+      <p className="mt-2 text-sm leading-relaxed text-slate-500">
+        {item.description}
+      </p>
+    </a>
+  );
+}
+
+export default function DashboardAdmin() {
+  return (
+    <DashboardLayout
+      title="Dashboard Admin"
+      subtitle="Kelola informasi dan aktivitas masyarakat melalui SIKAP."
+    >
+      <div className="space-y-8">
+
+        {/* Welcome Banner */}
+        <section className="relative overflow-hidden rounded-2xl bg-[#173F75] p-6 text-white md:p-8">
+          <div className="relative z-10 max-w-2xl">
+            <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-medium">
+              Panel Administrator
+            </span>
+
+            <h2 className="mt-4 text-2xl font-bold md:text-3xl">
+              Selamat Datang, Admin!
+            </h2>
+
+            <p className="mt-3 text-sm leading-relaxed text-blue-100 md:text-base">
+              Pantau aktivitas masyarakat, kelola informasi resmi,
+              dan pastikan setiap aspirasi warga mendapatkan perhatian.
+            </p>
+
+            <a
+              href="/informasi"
+              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-orange-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-orange-600"
+            >
+              <Plus size={18} />
+              Tambah Informasi
+            </a>
+          </div>
+
+          <div className="absolute -right-10 -top-10 h-52 w-52 rounded-full border-[30px] border-white/5" />
+          <div className="absolute -bottom-20 right-32 h-52 w-52 rounded-full border-[30px] border-white/5" />
+        </section>
+
+        {/* Statistics */}
+        <section>
+          <div className="mb-4">
+            <h2 className="text-lg font-bold text-slate-800">
+              Ringkasan Aktivitas
+            </h2>
+
+            <p className="mt-1 text-sm text-slate-500">
+              Gambaran umum aktivitas dalam sistem SIKAP.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {statistics.map((item) => (
+              <StatisticCard key={item.title} item={item} />
+            ))}
+          </div>
+        </section>
+
+        {/* Management Menu */}
+        <section>
+          <div className="mb-4">
+            <h2 className="text-lg font-bold text-slate-800">
+              Pengelolaan Sistem
+            </h2>
+
+            <p className="mt-1 text-sm text-slate-500">
+              Pilih fitur yang ingin dikelola.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {managementMenus.map((item) => (
+              <ManagementCard key={item.title} item={item} />
+            ))}
+          </div>
+        </section>
+
+        {/* Recent Activities */}
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="mb-5 flex items-center justify-between">
+            <div>
+              <h2 className="font-bold text-slate-800">
+                Aktivitas Terbaru
+              </h2>
+
+              <p className="mt-1 text-sm text-slate-500">
+                Ringkasan aktivitas yang terjadi di sistem.
+              </p>
+            </div>
+
+            <Clock size={21} className="text-slate-400" />
+          </div>
+
+          <div className="divide-y divide-slate-100">
+            {recentActivities.map((activity, index) => (
+              <div
+                key={index}
+                className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-800">
+                    {activity.title}
+                  </h3>
+
+                  <p className="mt-1 text-sm text-slate-500">
+                    {activity.description}
+                  </p>
+
+                  <p className="mt-2 text-xs text-slate-400">
+                    {activity.time}
+                  </p>
+                </div>
+
+                <span className={`inline-flex w-fit items-center gap-1 rounded-full px-3 py-1 text-xs font-medium ${
+                  activity.status === 'Selesai'
+                    ? 'bg-green-50 text-green-700'
+                    : activity.status === 'Menunggu'
+                    ? 'bg-orange-50 text-orange-700'
+                    : 'bg-blue-50 text-blue-700'
+                }`}>
+                  {activity.status === 'Selesai' && (
+                    <CheckCircle2 size={13} />
+                  )}
+                  {activity.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Footer Information */}
+        <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
+          <div className="flex items-start gap-3">
+            <Users size={21} className="mt-0.5 text-blue-600" />
+
+            <div>
+              <h3 className="text-sm font-semibold text-blue-900">
+                Informasi Administrator
+              </h3>
+
+              <p className="mt-1 text-sm leading-relaxed text-blue-700">
+                Gunakan hak akses administrator dengan bijak.
+                Pastikan informasi yang diterbitkan sudah diperiksa
+                sebelum ditampilkan kepada masyarakat.
+              </p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </DashboardLayout>
+  );
+}
