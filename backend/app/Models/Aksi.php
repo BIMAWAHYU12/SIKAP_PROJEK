@@ -13,19 +13,20 @@ class Aksi extends Model
     public const CREATED_AT = 'dibuat_pada';
     public const UPDATED_AT = null;
 
-    protected $fillable = [
-        'judul',
-        'deskripsi',
-        'waktu_mulai',
-        'status',
-        'rute',
-        'tuntutan',
-        'titik_kumpul',
-        'lintang',
-        'bujur',
-        'posko',
-    ];
-
+  protected $fillable = [
+    'judul',
+    'deskripsi',
+    'gambar',
+    'waktu_mulai',
+    'status',
+    'rute',
+    'tuntutan',
+    'titik_kumpul',
+    'link_gmaps',
+    'lintang',
+    'bujur',
+    'posko',
+];
     protected $casts = [
         'tuntutan' => 'array',
         'posko' => 'array',

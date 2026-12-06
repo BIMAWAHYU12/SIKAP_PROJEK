@@ -10,10 +10,11 @@ use Illuminate\Support\Facades\Storage;
 
 class PostinganController extends Controller
 {
-    // Menampilkan daftar postingan forum (lengkap dengan jumlah upvote dan komentar)
+    // Menampilkan daftar postingan forum
+    // Lengkap dengan jumlah upvote dan komentar
     public function index(Request $request)
     {
-        $query = Postingan::with('penulis:id,nama,foto_profil')
+        $query = Postingan::with('penulis:id,nama')
             ->withCount(['upvotes', 'komentar'])
             ->orderBy('dibuat_pada', 'desc');
 
@@ -27,19 +28,21 @@ class PostinganController extends Controller
         ]);
     }
 
-    // Detail postingan beserta daftar komentar
+    // Menampilkan detail postingan beserta komentar dan balasannya
     public function show($id)
     {
         $postingan = Postingan::with([
-            'penulis:id,nama,foto_profil',
-            'komentar.penulis:id,nama,foto_profil',
-            'komentar.subKomentar.penulis:id,nama,foto_profil'
+            'penulis:id,nama',
+            'komentar.penulis:id,nama',
+            'komentar.subKomentar.penulis:id,nama'
         ])
         ->withCount(['upvotes', 'komentar'])
         ->find($id);
 
         if (!$postingan) {
-            return response()->json(['message' => 'Postingan tidak ditemukan'], 404);
+            return response()->json([
+                'message' => 'Postingan tidak ditemukan'
+            ], 404);
         }
 
         return response()->json([
@@ -61,8 +64,12 @@ class PostinganController extends Controller
         ]);
 
         $pathFoto = null;
+
         if ($request->hasFile('foto')) {
-            $pathFoto = $request->file('foto')->store('postingan', 'public');
+            $pathFoto = $request->file('foto')->store(
+                'postingan',
+                'public'
+            );
         }
 
         $postingan = Postingan::create([
@@ -82,21 +89,29 @@ class PostinganController extends Controller
         ], 201);
     }
 
-    // Toggle Upvote (Memberikan atau membatalkan upvote)
+    // Toggle Upvote (memberikan atau membatalkan dukungan)
     public function toggleUpvote(Request $request, $id)
     {
         $postingan = Postingan::find($id);
+
         if (!$postingan) {
-            return response()->json(['message' => 'Postingan tidak ditemukan'], 404);
+            return response()->json([
+                'message' => 'Postingan tidak ditemukan'
+            ], 404);
         }
 
         $userId = $request->user()->id;
-        $existingUpvote = UpvotePostingan::where('postingan_id', $id)
-            ->where('pengguna_id', $userId)
-            ->first();
+
+        $existingUpvote = UpvotePostingan::where(
+            'postingan_id',
+            $id
+        )
+        ->where('pengguna_id', $userId)
+        ->first();
 
         if ($existingUpvote) {
             $existingUpvote->delete();
+
             return response()->json([
                 'status' => 'success',
                 'message' => 'Upvote dibatalkan'
@@ -118,13 +133,22 @@ class PostinganController extends Controller
     public function destroy(Request $request, $id)
     {
         $postingan = Postingan::find($id);
+
         if (!$postingan) {
-            return response()->json(['message' => 'Postingan tidak ditemukan'], 404);
+            return response()->json([
+                'message' => 'Postingan tidak ditemukan'
+            ], 404);
         }
 
         $user = $request->user();
-        if ($postingan->pengguna_id !== $user->id && !in_array($user->peran, ['admin', 'super_admin'])) {
-            return response()->json(['message' => 'Akses ditolak.'], 403);
+
+        if (
+            $postingan->pengguna_id !== $user->id &&
+            !in_array($user->peran, ['admin', 'super_admin'])
+        ) {
+            return response()->json([
+                'message' => 'Akses ditolak.'
+            ], 403);
         }
 
         if ($postingan->foto) {

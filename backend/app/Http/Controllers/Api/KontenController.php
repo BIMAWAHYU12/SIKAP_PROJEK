@@ -6,61 +6,78 @@ use App\Http\Controllers\Controller;
 use App\Models\Konten;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class KontenController extends Controller
 {
-    // Menampilkan semua konten (bisa difilter berdasarkan ?jenis=berita atau ?kategori=pendidikan)
     public function index(Request $request)
     {
-        $query = Konten::with('penulis:id,nama')->orderBy('dibuat_pada', 'desc');
+        $query = Konten::with('penulis:id,nama')
+            ->orderBy('dibuat_pada', 'desc');
 
-        if ($request->has('jenis') && $request->jenis !== '') {
+        if ($request->filled('jenis')) {
             $query->where('jenis', $request->jenis);
         }
 
-        if ($request->has('kategori') && $request->kategori !== '') {
+        if ($request->filled('kategori')) {
             $query->where('kategori', $request->kategori);
         }
 
         return response()->json([
             'status' => 'success',
-            'data' => $query->get()
+            'data' => $query->get(),
         ]);
     }
 
-    // Menampilkan detail satu konten
     public function show($id)
     {
         $konten = Konten::with('penulis:id,nama')->find($id);
 
         if (!$konten) {
-            return response()->json(['message' => 'Konten tidak ditemukan'], 404);
+            return response()->json([
+                'message' => 'Konten tidak ditemukan.',
+            ], 404);
         }
 
         return response()->json([
             'status' => 'success',
-            'data' => $konten
+            'data' => $konten,
         ]);
     }
 
-    // Membuat konten baru (Khusus Admin & Super Admin)
     public function store(Request $request)
     {
-        if (!in_array($request->user()->peran, ['admin', 'super_admin'])) {
-            return response()->json(['message' => 'Akses ditolak. Hanya admin yang dapat membuat konten.'], 403);
-        }
-
         $validated = $request->validate([
-            'jenis' => 'required|in:berita,banner',
+            'jenis' => [
+                'required',
+                Rule::in(['berita', 'gambar', 'banner']),
+            ],
             'judul' => 'required|string|max:200',
             'isi' => 'nullable|string',
-            'gambar' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
-            'kategori' => 'nullable|in:pendidikan,hukum,lingkungan,ekonomi,fasilitas_umum',
+            'gambar' => [
+                'nullable',
+                'required_if:jenis,gambar,banner',
+                'image',
+                'mimes:jpeg,png,jpg,webp',
+                'max:2048',
+            ],
+            'kategori' => [
+                'nullable',
+                Rule::in([
+                    'pendidikan',
+                    'hukum',
+                    'lingkungan',
+                    'ekonomi',
+                    'fasilitas_umum',
+                ]),
+            ],
         ]);
 
         $pathGambar = null;
+
         if ($request->hasFile('gambar')) {
-            $pathGambar = $request->file('gambar')->store('konten', 'public');
+            $pathGambar = $request->file('gambar')
+                ->store('konten', 'public');
         }
 
         $konten = Konten::create([
@@ -74,57 +91,85 @@ class KontenController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Konten berhasil dibuat',
-            'data' => $konten
+            'message' => 'Publikasi berhasil dibuat.',
+            'data' => $konten->load('penulis:id,nama'),
         ], 201);
     }
 
-    // Mengubah konten (Khusus Admin & Super Admin)
     public function update(Request $request, $id)
     {
-        if (!in_array($request->user()->peran, ['admin', 'super_admin'])) {
-            return response()->json(['message' => 'Akses ditolak.'], 403);
-        }
-
         $konten = Konten::find($id);
+
         if (!$konten) {
-            return response()->json(['message' => 'Konten tidak ditemukan'], 404);
+            return response()->json([
+                'message' => 'Konten tidak ditemukan.',
+            ], 404);
         }
 
         $validated = $request->validate([
-            'jenis' => 'sometimes|required|in:berita,banner',
+            'jenis' => [
+                'sometimes',
+                'required',
+                Rule::in(['berita', 'gambar', 'banner']),
+            ],
             'judul' => 'sometimes|required|string|max:200',
             'isi' => 'nullable|string',
-            'gambar' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
-            'kategori' => 'nullable|in:pendidikan,hukum,lingkungan,ekonomi,fasilitas_umum',
+            'gambar' => [
+                'nullable',
+                'image',
+                'mimes:jpeg,png,jpg,webp',
+                'max:2048',
+            ],
+            'kategori' => [
+                'nullable',
+                Rule::in([
+                    'pendidikan',
+                    'hukum',
+                    'lingkungan',
+                    'ekonomi',
+                    'fasilitas_umum',
+                ]),
+            ],
         ]);
+
+        $jenisBaru = $validated['jenis'] ?? $konten->jenis;
+
+        if (
+            in_array($jenisBaru, ['gambar', 'banner']) &&
+            !$request->hasFile('gambar') &&
+            !$konten->gambar
+        ) {
+            return response()->json([
+                'message' => 'Gambar wajib tersedia untuk jenis publikasi ini.',
+            ], 422);
+        }
 
         if ($request->hasFile('gambar')) {
             if ($konten->gambar) {
                 Storage::disk('public')->delete($konten->gambar);
             }
-            $validated['gambar'] = $request->file('gambar')->store('konten', 'public');
+
+            $validated['gambar'] = $request->file('gambar')
+                ->store('konten', 'public');
         }
 
         $konten->update($validated);
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Konten berhasil diperbarui',
-            'data' => $konten
+            'message' => 'Publikasi berhasil diperbarui.',
+            'data' => $konten->fresh()->load('penulis:id,nama'),
         ]);
     }
 
-    // Menghapus konten (Khusus Admin & Super Admin)
     public function destroy(Request $request, $id)
     {
-        if (!in_array($request->user()->peran, ['admin', 'super_admin'])) {
-            return response()->json(['message' => 'Akses ditolak.'], 403);
-        }
-
         $konten = Konten::find($id);
+
         if (!$konten) {
-            return response()->json(['message' => 'Konten tidak ditemukan'], 404);
+            return response()->json([
+                'message' => 'Konten tidak ditemukan.',
+            ], 404);
         }
 
         if ($konten->gambar) {
@@ -135,7 +180,7 @@ class KontenController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Konten berhasil dihapus'
+            'message' => 'Publikasi berhasil dihapus.',
         ]);
     }
 }
