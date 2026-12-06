@@ -1,197 +1,333 @@
 
 import {
     BrowserRouter,
-    Routes,
-    Route,
     Navigate,
+    Route,
+    Routes,
 } from 'react-router-dom';
 
 import { AuthProvider } from './context/AuthContext';
+import ProtectedRoute from './components/ProtectedRoute';
+
+// ========================================
+// AUTENTIKASI
+// ========================================
 
 import Login from './pages/Login';
 import Register from './pages/Register';
+
+// ========================================
+// DASHBOARD
+// ========================================
 
 import DashboardWarga from './pages/warga/DashboardWarga';
 import DashboardAdmin from './pages/admin/DashboardAdmin';
 import DashboardSuperAdmin from './pages/super-admin/DashboardSuperAdmin';
 
+// ========================================
+// HALAMAN WARGA
+// ========================================
+
+import AkunSaya from './pages/warga/AkunSaya';
+import BantuanDarurat from './pages/warga/BantuanDarurat';
 import InformasiResmi from './pages/warga/InformasiResmi';
 import MediaSosial from './pages/warga/MediaSosial';
 import PanggungAksi from './pages/warga/PanggungAksi';
-import AkunSaya from './pages/warga/AkunSaya';
-import BantuanDarurat from './pages/warga/BantuanDarurat';
 
+// ========================================
+// HALAMAN ADMIN
+// ========================================
+
+import AkunAdmin from './pages/admin/AkunAdmin';
+import BantuanDaruratAdmin from './pages/admin/BantuanDaruratAdmin';
 import InformasiAdmin from './pages/admin/InformasiAdmin';
 import MediaSosialAdmin from './pages/admin/MediaSosialAdmin';
 import PanggungAksiAdmin from './pages/admin/PanggungAksiAdmin';
-import BantuanDaruratAdmin from './pages/admin/BantuanDaruratAdmin';
-import AkunAdmin from './pages/admin/AkunAdmin';
 
-import ProtectedRoute from './components/ProtectedRoute';
-import DashboardLayout from './layouts/DashboardLayout';
+// ========================================
+// HALAMAN SUPER ADMIN
+// ========================================
 
-// Placeholder untuk halaman yang belum dibuat
-function ComingSoon({ title }) {
-    return (
-        <DashboardLayout title={title} subtitle="Fitur SIKAP">
-            <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
-                <h2 className="text-xl font-bold text-slate-800">
-                    {title}
-                </h2>
+import AkunSuperAdmin from './pages/super-admin/AkunSuperAdmin';
+import ManajemenAdmin from './pages/super-admin/ManajemenAdmin';
+import ManajemenPengguna from './pages/super-admin/ManajemenPengguna';
+import ManajemenHakAkses from './pages/super-admin/ManajemenHakAkses';
+import MonitoringAktivitas from './pages/super-admin/MonitoringAktivitas';
+import LaporanSistem from './pages/super-admin/LaporanSistem';
+import PengaturanSistem from './pages/super-admin/PengaturanSistem';
+import KelolaBanner from './pages/super-admin/KelolaBanner';
 
-                <p className="mt-2 text-slate-500">
-                    Halaman ini sedang dalam tahap pengembangan.
-                </p>
-            </div>
-        </DashboardLayout>
-    );
-}
+// ========================================
+// KONFIGURASI ROLE
+// ========================================
+
+const wargaRole = ['user'];
+
+const adminRoles = ['admin', 'super_admin'];
+
+const superAdminRole = ['super_admin'];
+
+const semuaRole = ['user', 'admin', 'super_admin'];
+
+// ========================================
+// APP
+// ========================================
 
 function App() {
-    const menuRoles = ['user', 'admin', 'super_admin'];
-
     return (
         <AuthProvider>
             <BrowserRouter>
                 <Routes>
-                    {/* Halaman awal */}
+
+                    {/* ==================================
+                        AUTENTIKASI
+                    ================================== */}
+
                     <Route
                         path="/"
                         element={<Navigate to="/login" replace />}
                     />
 
-                    {/* Autentikasi */}
-                    <Route path="/login" element={<Login />} />
-                    <Route path="/register" element={<Register />} />
+                    <Route
+                        path="/login"
+                        element={<Login />}
+                    />
 
-                    {/* Dashboard Warga */}
+                    <Route
+                        path="/register"
+                        element={<Register />}
+                    />
+
+
+                    {/* ==================================
+                        DASHBOARD WARGA
+                    ================================== */}
+
                     <Route
                         path="/dashboard"
                         element={
-                            <ProtectedRoute allowedRoles={['user']}>
+                            <ProtectedRoute allowedRoles={wargaRole}>
                                 <DashboardWarga />
                             </ProtectedRoute>
                         }
                     />
 
-                    {/* Dashboard Admin */}
-                    <Route
-                        path="/admin/dashboard"
-                        element={
-                            <ProtectedRoute allowedRoles={['admin']}>
-                                <DashboardAdmin />
-                            </ProtectedRoute>
-                        }
-                    />
 
-                    <Route
-    path="/admin/informasi"
-    element={
-        <ProtectedRoute allowedRoles={['admin']}>
-            <InformasiAdmin />
-        </ProtectedRoute>
-    }
-/>
+                    {/* ==================================
+                        HALAMAN LAYANAN WARGA
+                    ================================== */}
 
-<Route
-    path="/admin/media-sosial"
-    element={
-        <ProtectedRoute allowedRoles={['admin']}>
-            <MediaSosialAdmin />
-        </ProtectedRoute>
-    }
-/>
-<Route
-    path="/admin/panggung-aksi"
-    element={
-        <ProtectedRoute allowedRoles={['admin']}>
-            <PanggungAksiAdmin />
-        </ProtectedRoute>
-    }
-/>
-
-<Route
-    path="/admin/bantuan-darurat"
-    element={
-        <ProtectedRoute allowedRoles={['admin']}>
-            <BantuanDaruratAdmin />
-        </ProtectedRoute>
-    }
-/>
-<Route
-    path="/admin/akun"
-    element={
-        <ProtectedRoute allowedRoles={['admin']}>
-            <AkunAdmin />
-        </ProtectedRoute>
-    }
-/>
-
-                    {/* Dashboard Super Admin */}
-                    <Route
-                        path="/super-admin/dashboard"
-                        element={
-                            <ProtectedRoute allowedRoles={['super_admin']}>
-                                <DashboardSuperAdmin />
-                            </ProtectedRoute>
-                        }
-                    />
-
-                    {/* Informasi Resmi */}
                     <Route
                         path="/informasi"
                         element={
-                            <ProtectedRoute allowedRoles={menuRoles}>
+                            <ProtectedRoute allowedRoles={semuaRole}>
                                 <InformasiResmi />
                             </ProtectedRoute>
                         }
                     />
 
-                    {/* Media Sosial */}
                     <Route
-                         path="/media-sosial"
-    element={
-        <ProtectedRoute allowedRoles={menuRoles}>
-            <MediaSosial />
-        </ProtectedRoute>
+                        path="/media-sosial"
+                        element={
+                            <ProtectedRoute allowedRoles={semuaRole}>
+                                <MediaSosial />
+                            </ProtectedRoute>
                         }
                     />
 
-                    {/* Panggung Aksi */}
                     <Route
                         path="/panggung-aksi"
                         element={
-                            <ProtectedRoute allowedRoles={menuRoles}>
-            <PanggungAksi />
+                            <ProtectedRoute allowedRoles={semuaRole}>
+                                <PanggungAksi />
                             </ProtectedRoute>
                         }
                     />
 
-                    {/* Bantuan Darurat */}
                     <Route
                         path="/bantuan-darurat"
                         element={
-                            <ProtectedRoute allowedRoles={menuRoles}>
-                                <BantuanDarurat/>
+                            <ProtectedRoute allowedRoles={semuaRole}>
+                                <BantuanDarurat />
                             </ProtectedRoute>
                         }
                     />
 
-                    {/* Akun Saya */}
                     <Route
                         path="/akun"
                         element={
-                            <ProtectedRoute allowedRoles={menuRoles}>
+                            <ProtectedRoute allowedRoles={wargaRole}>
                                 <AkunSaya />
                             </ProtectedRoute>
                         }
                     />
 
-                    {/* Halaman tidak ditemukan */}
+
+                    {/* ==================================
+                        DASHBOARD ADMIN
+                    ================================== */}
+
+                    <Route
+                        path="/admin/dashboard"
+                        element={
+                            <ProtectedRoute allowedRoles={adminRoles}>
+                                <DashboardAdmin />
+                            </ProtectedRoute>
+                        }
+                    />
+
+
+                    {/* ==================================
+                        OPERASIONAL ADMIN
+                        ADMIN + SUPER ADMIN
+                    ================================== */}
+
+                    <Route
+                        path="/admin/informasi"
+                        element={
+                            <ProtectedRoute allowedRoles={adminRoles}>
+                                <InformasiAdmin />
+                            </ProtectedRoute>
+                        }
+                    />
+
+                    <Route
+                        path="/admin/media-sosial"
+                        element={
+                            <ProtectedRoute allowedRoles={adminRoles}>
+                                <MediaSosialAdmin />
+                            </ProtectedRoute>
+                        }
+                    />
+
+                    <Route
+                        path="/admin/panggung-aksi"
+                        element={
+                            <ProtectedRoute allowedRoles={adminRoles}>
+                                <PanggungAksiAdmin />
+                            </ProtectedRoute>
+                        }
+                    />
+
+                    <Route
+                        path="/admin/bantuan-darurat"
+                        element={
+                            <ProtectedRoute allowedRoles={adminRoles}>
+                                <BantuanDaruratAdmin />
+                            </ProtectedRoute>
+                        }
+                    />
+
+                    <Route
+                        path="/admin/akun"
+                        element={
+                            <ProtectedRoute allowedRoles={['admin']}>
+                                <AkunAdmin />
+                            </ProtectedRoute>
+                        }
+                    />
+
+
+                    {/* ==================================
+                        DASHBOARD SUPER ADMIN
+                    ================================== */}
+
+                    <Route
+                        path="/super-admin/dashboard"
+                        element={
+                            <ProtectedRoute allowedRoles={superAdminRole}>
+                                <DashboardSuperAdmin />
+                            </ProtectedRoute>
+                        }
+                    />
+
+
+                    {/* ==================================
+                        MANAJEMEN SISTEM SUPER ADMIN
+                    ================================== */}
+
+                    <Route
+                        path="/super-admin/admin"
+                        element={
+                            <ProtectedRoute allowedRoles={superAdminRole}>
+                                <ManajemenAdmin />
+                            </ProtectedRoute>
+                        }
+                    />
+
+                    <Route
+                        path="/super-admin/pengguna"
+                        element={
+                            <ProtectedRoute allowedRoles={superAdminRole}>
+                                <ManajemenPengguna />
+                            </ProtectedRoute>
+                        }
+                    />
+
+                    <Route
+                        path="/super-admin/hak-akses"
+                        element={
+                            <ProtectedRoute allowedRoles={superAdminRole}>
+                                <ManajemenHakAkses />
+                            </ProtectedRoute>
+                        }
+                    />
+
+                    <Route
+                        path="/super-admin/aktivitas"
+                        element={
+                            <ProtectedRoute allowedRoles={superAdminRole}>
+                                <MonitoringAktivitas />
+                            </ProtectedRoute>
+                        }
+                    />
+
+                    <Route
+                        path="/super-admin/laporan"
+                        element={
+                            <ProtectedRoute allowedRoles={superAdminRole}>
+                                <LaporanSistem />
+                            </ProtectedRoute>
+                        }
+                    />
+
+                    <Route
+                        path="/super-admin/pengaturan"
+                        element={
+                            <ProtectedRoute allowedRoles={superAdminRole}>
+                                <PengaturanSistem />
+                            </ProtectedRoute>
+                        }
+                    />
+
+                    <Route
+                        path="/super-admin/banner"
+                        element={
+                            <ProtectedRoute allowedRoles={superAdminRole}>
+                                <KelolaBanner />
+                            </ProtectedRoute>
+                        }
+                    />
+
+                    <Route
+                        path="/super-admin/akun"
+                        element={
+                            <ProtectedRoute allowedRoles={superAdminRole}>
+                                <AkunSuperAdmin />
+                            </ProtectedRoute>
+                        }
+                    />
+
+
+                    {/* ==================================
+                        HALAMAN TIDAK DITEMUKAN
+                    ================================== */}
+
                     <Route
                         path="*"
                         element={<Navigate to="/login" replace />}
                     />
+
                 </Routes>
             </BrowserRouter>
         </AuthProvider>

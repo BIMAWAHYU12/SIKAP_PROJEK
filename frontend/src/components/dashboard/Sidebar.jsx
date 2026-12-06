@@ -1,5 +1,6 @@
 
 import { NavLink } from 'react-router-dom';
+
 import {
     LayoutDashboard,
     Newspaper,
@@ -10,35 +11,89 @@ import {
     LogOut,
     Landmark,
     X,
+    Users,
+    ShieldCheck,
+    Activity,
+    FileBarChart,
+    Settings,
+    Image,
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
 
+// ========================================
+// MENU BERDASARKAN ROLE
+// ========================================
+
 const menuByRole = {
+    // WARGA
     user: [
-        { name: 'Beranda', path: '/dashboard', icon: LayoutDashboard },
-        { name: 'Informasi Resmi', path: '/informasi', icon: Newspaper },
-        { name: 'Media Sosial', path: '/media-sosial', icon: MessageSquareText },
-        { name: 'Panggung Aksi', path: '/panggung-aksi', icon: Vote },
-        { name: 'Bantuan Darurat', path: '/bantuan-darurat', icon: LifeBuoy },
+        {
+            title: 'Menu Utama',
+            items: [
+                { name: 'Beranda', path: '/dashboard', icon: LayoutDashboard },
+                { name: 'Informasi Resmi', path: '/informasi', icon: Newspaper },
+                { name: 'Media Sosial', path: '/media-sosial', icon: MessageSquareText },
+                { name: 'Panggung Aksi', path: '/panggung-aksi', icon: Vote },
+                { name: 'Bantuan Darurat', path: '/bantuan-darurat', icon: LifeBuoy },
+            ],
+        },
     ],
 
+    // ADMIN
     admin: [
-        { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
-        { name: 'Informasi Resmi', path: '/admin/informasi', icon: Newspaper },
-        { name: 'Moderasi Media Sosial', path: '/admin/media-sosial', icon: MessageSquareText },
-        { name: 'Panggung Aksi', path: '/admin/panggung-aksi', icon: Vote },
-        { name: 'Bantuan Darurat', path: '/admin/bantuan-darurat', icon: LifeBuoy },
+        {
+            title: 'Menu Utama',
+            items: [
+                { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
+            ],
+        },
+        {
+            title: 'Operasional',
+            items: [
+                { name: 'Informasi Resmi', path: '/admin/informasi', icon: Newspaper },
+                { name: 'Moderasi Media Sosial', path: '/admin/media-sosial', icon: MessageSquareText },
+                { name: 'Panggung Aksi', path: '/admin/panggung-aksi', icon: Vote },
+                { name: 'Bantuan Darurat', path: '/admin/bantuan-darurat', icon: LifeBuoy },
+            ],
+        },
     ],
 
+    // SUPER ADMIN
     super_admin: [
-        { name: 'Dashboard', path: '/super-admin/dashboard', icon: LayoutDashboard },
-        { name: 'Informasi Resmi', path: '/informasi', icon: Newspaper },
-        { name: 'Media Sosial', path: '/media-sosial', icon: MessageSquareText },
-        { name: 'Panggung Aksi', path: '/panggung-aksi', icon: Vote },
-        { name: 'Bantuan Darurat', path: '/bantuan-darurat', icon: LifeBuoy },
+        {
+            title: 'Menu Utama',
+            items: [
+                { name: 'Dashboard', path: '/super-admin/dashboard', icon: LayoutDashboard },
+            ],
+        },
+        {
+            title: 'Operasional Admin',
+            items: [
+                { name: 'Informasi Resmi', path: '/admin/informasi', icon: Newspaper },
+                { name: 'Moderasi Media Sosial', path: '/admin/media-sosial', icon: MessageSquareText },
+                { name: 'Panggung Aksi', path: '/admin/panggung-aksi', icon: Vote },
+                { name: 'Bantuan Darurat', path: '/admin/bantuan-darurat', icon: LifeBuoy },
+            ],
+        },
+        {
+            title: 'Manajemen Sistem',
+            items: [
+                { name: 'Manajemen Admin', path: '/super-admin/admin', icon: UserRound },
+                { name: 'Manajemen Pengguna', path: '/super-admin/pengguna', icon: Users },
+                { name: 'Hak Akses', path: '/super-admin/hak-akses', icon: ShieldCheck },
+                { name: 'Monitoring Aktivitas', path: '/super-admin/aktivitas', icon: Activity },
+                { name: 'Laporan Sistem', path: '/super-admin/laporan', icon: FileBarChart },
+                { name: 'Pengaturan Sistem', path: '/super-admin/pengaturan', icon: Settings },
+                { name: 'Kelola Highlight Banner', path: '/super-admin/banner', icon: Image },
+            ],
+        },
     ],
 };
+
+// ========================================
+// LABEL ROLE
+// ========================================
 
 const roleLabels = {
     user: 'Portal Warga',
@@ -46,23 +101,69 @@ const roleLabels = {
     super_admin: 'Panel Super Administrator',
 };
 
+// ========================================
+// ROUTE AKUN
+// ========================================
+
 const accountPaths = {
     user: '/akun',
     admin: '/admin/akun',
     super_admin: '/super-admin/akun',
 };
 
+// ========================================
+// KOMPONEN LINK SIDEBAR
+// ========================================
+
+function SidebarLink({ item, onClose }) {
+    const Icon = item.icon;
+
+    const isDashboard = [
+        '/dashboard',
+        '/admin/dashboard',
+        '/super-admin/dashboard',
+    ].includes(item.path);
+
+    return (
+        <NavLink
+            to={item.path}
+            end={isDashboard}
+            onClick={onClose}
+            className={({ isActive }) => `
+                flex min-w-0 items-center gap-3 rounded-xl px-4 py-3
+                text-sm font-medium transition-all duration-200
+                ${
+                    isActive
+                        ? 'bg-white text-[#173F75] shadow-sm'
+                        : 'text-blue-100 hover:bg-white/10 hover:text-white'
+                }
+            `}
+        >
+            <Icon size={19} className="shrink-0" />
+
+            <span className="min-w-0 truncate">
+                {item.name}
+            </span>
+        </NavLink>
+    );
+}
+
+// ========================================
+// SIDEBAR COMPONENT
+// ========================================
+
 export default function Sidebar({ open, onClose, onLogout }) {
     const { user } = useAuth();
 
     const role = user?.peran || 'user';
-    const menuItems = menuByRole[role] || menuByRole.user;
+
+    const menuGroups = menuByRole[role] || menuByRole.user;
     const roleLabel = roleLabels[role] || 'Portal SIKAP';
     const accountPath = accountPaths[role] || '/akun';
 
     return (
         <>
-            {/* Overlay Mobile */}
+            {/* OVERLAY MOBILE */}
             {open && (
                 <div
                     className="fixed inset-0 z-40 bg-black/40 lg:hidden"
@@ -79,8 +180,8 @@ export default function Sidebar({ open, onClose, onLogout }) {
                     ${open ? 'translate-x-0' : '-translate-x-full'}
                 `}
             >
-                {/* Logo */}
-                <div className="flex h-20 items-center justify-between border-b border-white/10 px-6">
+                {/* LOGO */}
+                <div className="flex h-20 shrink-0 items-center justify-between border-b border-white/10 px-6">
                     <div className="flex items-center gap-3">
                         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15">
                             <Landmark size={23} />
@@ -98,6 +199,7 @@ export default function Sidebar({ open, onClose, onLogout }) {
                     </div>
 
                     <button
+                        type="button"
                         onClick={onClose}
                         className="rounded-lg p-2 text-blue-100 hover:bg-white/10 lg:hidden"
                     >
@@ -105,69 +207,45 @@ export default function Sidebar({ open, onClose, onLogout }) {
                     </button>
                 </div>
 
-                {/* Menu */}
-                <div className="flex-1 overflow-y-auto px-4 py-7">
-                    <p className="mb-4 px-3 text-[11px] font-bold uppercase tracking-widest text-blue-200">
-                        Menu Utama
-                    </p>
+                {/* MENU NAVIGASI */}
+                <div className="flex-1 overflow-y-auto px-4 py-6">
+                    {menuGroups.map((group) => (
+                        <div key={group.title} className="mb-7">
+                            <p className="mb-3 px-3 text-[11px] font-bold uppercase tracking-widest text-blue-200">
+                                {group.title}
+                            </p>
 
-                    <nav className="space-y-2">
-                        {menuItems.map((item) => {
-                            const Icon = item.icon;
+                            <nav className="space-y-1.5">
+                                {group.items.map((item) => (
+                                    <SidebarLink
+                                        key={item.path}
+                                        item={item}
+                                        onClose={onClose}
+                                    />
+                                ))}
+                            </nav>
+                        </div>
+                    ))}
 
-                            return (
-                                <NavLink
-                                    key={item.path}
-                                    to={item.path}
-                                    end={
-                                        item.path === '/dashboard' ||
-                                        item.path === '/admin/dashboard' ||
-                                        item.path === '/super-admin/dashboard'
-                                    }
-                                    onClick={onClose}
-                                    className={({ isActive }) => `
-                                        flex items-center gap-3 rounded-xl px-4 py-3
-                                        text-sm font-medium transition-all
-                                        ${
-                                            isActive
-                                                ? 'bg-white text-[#173F75] shadow-sm'
-                                                : 'text-blue-100 hover:bg-white/10 hover:text-white'
-                                        }
-                                    `}
-                                >
-                                    <Icon size={19} />
-                                    {item.name}
-                                </NavLink>
-                            );
-                        })}
-                    </nav>
+                    {/* PENGATURAN AKUN */}
+                    <div className="mb-4">
+                        <p className="mb-3 px-3 text-[11px] font-bold uppercase tracking-widest text-blue-200">
+                            Pengaturan
+                        </p>
 
-                    {/* Pengaturan */}
-                    <p className="mb-4 mt-9 px-3 text-[11px] font-bold uppercase tracking-widest text-blue-200">
-                        Pengaturan
-                    </p>
-
-                    <NavLink
-                        to={accountPath}
-                        end
-                        onClick={onClose}
-                        className={({ isActive }) => `
-                            flex items-center gap-3 rounded-xl px-4 py-3
-                            text-sm font-medium transition-all
-                            ${
-                                isActive
-                                    ? 'bg-white text-[#173F75] shadow-sm'
-                                    : 'text-blue-100 hover:bg-white/10 hover:text-white'
-                            }
-                        `}
-                    >
-                        <UserRound size={19} />
-                        Akun Saya
-                    </NavLink>
+                        <SidebarLink
+                            item={{
+                                name: 'Akun Saya',
+                                path: accountPath,
+                                icon: UserRound,
+                            }}
+                            onClose={onClose}
+                        />
+                    </div>
                 </div>
 
-                {/* Footer */}
-                <div className="border-t border-white/10 p-4">
+                {/* FOOTER */}
+                <div className="shrink-0 border-t border-white/10 p-4">
                     <div className="mb-3 rounded-xl bg-white/10 p-3">
                         <p className="text-xs font-semibold">
                             {role === 'user'
@@ -183,6 +261,7 @@ export default function Sidebar({ open, onClose, onLogout }) {
                     </div>
 
                     <button
+                        type="button"
                         onClick={onLogout}
                         className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-white transition hover:bg-red-500/20 hover:text-red-200"
                     >
