@@ -1,86 +1,32 @@
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     CalendarDays,
     MapPin,
     Users,
     Plus,
     Search,
-    Pencil,
-    Trash2,
     X,
     Clock,
     Eye,
     Route,
     Megaphone,
-    MessageSquareText,
-    CheckCircle2,
     ClipboardList,
     Save,
+    LoaderCircle,
+    AlertCircle,
+    Navigation,
+    ShieldCheck,
+    ImagePlus,
+    ExternalLink,
 } from 'lucide-react';
 
 import DashboardLayout from '../../layouts/DashboardLayout';
+import api from '../../api/axios';
 
-const agendaAwal = [
-    {
-        id: 1,
-        judul: 'Aksi Peduli Lingkungan dan Kebersihan',
-        kategori: 'Lingkungan',
-        tanggal: '2026-12-12',
-        waktu: '08:00',
-        lokasi: 'Alun-Alun Kota Bogor',
-        titikKumpul: 'Area parkir utama Alun-Alun',
-        rute: 'Alun-Alun → Jalan Sudirman → Taman Kota',
-        deskripsi:
-            'Kegiatan bersama masyarakat untuk meningkatkan kepedulian terhadap kebersihan lingkungan dan pengelolaan sampah.',
-        tuntutan:
-            'Peningkatan fasilitas kebersihan, pengelolaan sampah yang lebih baik, dan edukasi lingkungan.',
-        status: 'akan_datang',
-        peserta: 125,
-        pembaruan: [
-            'Informasi kegiatan telah dipublikasikan.',
-        ],
-    },
-    {
-        id: 2,
-        judul: 'Forum Aspirasi Pendidikan',
-        kategori: 'Pendidikan',
-        tanggal: '2026-12-08',
-        waktu: '09:00',
-        lokasi: 'Gedung Serbaguna Depok',
-        titikKumpul: 'Halaman depan gedung',
-        rute: 'Tidak ada rute khusus',
-        deskripsi:
-            'Forum diskusi dan penyampaian aspirasi masyarakat mengenai pemerataan akses pendidikan.',
-        tuntutan:
-            'Peningkatan kualitas fasilitas pendidikan dan pemerataan bantuan pendidikan.',
-        status: 'akan_datang',
-        peserta: 87,
-        pembaruan: [
-            'Pendaftaran peserta telah dibuka.',
-        ],
-    },
-    {
-        id: 3,
-        judul: 'Aksi Aspirasi Fasilitas Umum',
-        kategori: 'Fasilitas Umum',
-        tanggal: '2026-12-06',
-        waktu: '07:30',
-        lokasi: 'Lapangan Kecamatan Cibinong',
-        titikKumpul: 'Pintu masuk lapangan',
-        rute: 'Lapangan Kecamatan → Kantor Kecamatan',
-        deskripsi:
-            'Kegiatan penyampaian aspirasi terkait perbaikan fasilitas umum dan infrastruktur masyarakat.',
-        tuntutan:
-            'Perbaikan jalan lingkungan, penerangan jalan, dan fasilitas umum.',
-        status: 'berlangsung',
-        peserta: 210,
-        pembaruan: [
-            'Kegiatan telah dimulai.',
-            'Peserta mulai berkumpul di titik kumpul.',
-        ],
-    },
-];
+const API_STORAGE_URL = (
+    import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api'
+).replace(/\/api\/?$/, '');
 
 const statusOptions = [
     { value: 'akan_datang', label: 'Akan Datang' },
@@ -88,39 +34,52 @@ const statusOptions = [
     { value: 'selesai', label: 'Selesai' },
 ];
 
-const kategoriOptions = [
-    'Pendidikan',
-    'Hukum',
-    'Lingkungan',
-    'Ekonomi',
-    'Fasilitas Umum',
-    'Lainnya',
-];
-
 const formAwal = {
     judul: '',
-    kategori: 'Pendidikan',
-    tanggal: '',
-    waktu: '',
-    lokasi: '',
-    titikKumpul: '',
-    rute: '',
     deskripsi: '',
+    gambar: null,
+    waktu_mulai: '',
+    rute: '',
     tuntutan: '',
-    status: 'akan_datang',
+    titik_kumpul: '',
+    link_gmaps: '',
+    posko: '',
 };
 
-function formatTanggal(tanggal) {
-    if (!tanggal) return '-';
+function formatTanggal(waktu) {
+    if (!waktu) return '-';
 
-    return new Date(`${tanggal}T00:00:00`).toLocaleDateString(
-        'id-ID',
-        {
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric',
-        }
-    );
+    const tanggal = new Date(waktu);
+
+    if (Number.isNaN(tanggal.getTime())) return '-';
+
+    return tanggal.toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    });
+}
+
+function formatWaktu(waktu) {
+    if (!waktu) return '-';
+
+    const tanggal = new Date(waktu);
+
+    if (Number.isNaN(tanggal.getTime())) return '-';
+
+    return tanggal.toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+    }) + ' WIB';
+}
+
+function getGambarUrl(gambar) {
+    if (!gambar) return null;
+
+    if (gambar.startsWith('http')) return gambar;
+
+    return `${API_STORAGE_URL}/storage/${gambar}`;
 }
 
 function StatusBadge({ status }) {
@@ -137,11 +96,9 @@ function StatusBadge({ status }) {
     };
 
     return (
-        <span
-            className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                style[status] || style.akan_datang
-            }`}
-        >
+        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
+            style[status] || style.akan_datang
+        }`}>
             {label[status] || status}
         </span>
     );
@@ -166,20 +123,73 @@ function StatCard({ icon: Icon, label, value, color }) {
     );
 }
 
+function Field({ label, required, children }) {
+    return (
+        <div>
+            <label className="mb-2 block text-sm font-semibold text-gray-700">
+                {label} {required && '*'}
+            </label>
+            {children}
+        </div>
+    );
+}
+
+const inputClass =
+    'w-full rounded-lg border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-50';
+
 export default function PanggungAksiAdmin() {
-    const [agenda, setAgenda] = useState(agendaAwal);
+    const [agenda, setAgenda] = useState([]);
     const [search, setSearch] = useState('');
     const [filterStatus, setFilterStatus] = useState('semua');
 
+    const [loading, setLoading] = useState(true);
+    const [submitting, setSubmitting] = useState(false);
+    const [updatingStatus, setUpdatingStatus] = useState(false);
+    const [error, setError] = useState('');
+
     const [showForm, setShowForm] = useState(false);
-    const [editingId, setEditingId] = useState(null);
     const [form, setForm] = useState(formAwal);
+    const [previewGambar, setPreviewGambar] = useState('');
 
     const [selectedAgenda, setSelectedAgenda] = useState(null);
-    const [pembaruanBaru, setPembaruanBaru] = useState('');
+
+    const loadAgenda = useCallback(async () => {
+        try {
+            setLoading(true);
+            setError('');
+
+            const response = await api.get('/aksi');
+            setAgenda(response.data?.data || []);
+        } catch (err) {
+            console.error('Gagal mengambil agenda:', err);
+
+            setError(
+                err.response?.data?.message ||
+                'Gagal mengambil data agenda. Periksa koneksi backend.'
+            );
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadAgenda();
+    }, [loadAgenda]);
+
+    useEffect(() => {
+        if (!form.gambar) {
+            setPreviewGambar('');
+            return;
+        }
+
+        const url = URL.createObjectURL(form.gambar);
+        setPreviewGambar(url);
+
+        return () => URL.revokeObjectURL(url);
+    }, [form.gambar]);
 
     const totalPeserta = agenda.reduce(
-        (total, item) => total + item.peserta,
+        (total, item) => total + Number(item.rsvp_count || 0),
         0
     );
 
@@ -193,10 +203,12 @@ export default function PanggungAksiAdmin() {
 
     const agendaDitampilkan = useMemo(() => {
         return agenda.filter((item) => {
+            const kataKunci = search.toLowerCase();
+
             const cocokSearch =
-                item.judul.toLowerCase().includes(search.toLowerCase()) ||
-                item.lokasi.toLowerCase().includes(search.toLowerCase()) ||
-                item.kategori.toLowerCase().includes(search.toLowerCase());
+                (item.judul || '').toLowerCase().includes(kataKunci) ||
+                (item.titik_kumpul || '').toLowerCase().includes(kataKunci) ||
+                (item.rute || '').toLowerCase().includes(kataKunci);
 
             const cocokStatus =
                 filterStatus === 'semua' ||
@@ -207,142 +219,141 @@ export default function PanggungAksiAdmin() {
     }, [agenda, search, filterStatus]);
 
     const bukaTambah = () => {
-        setEditingId(null);
         setForm(formAwal);
         setShowForm(true);
     };
 
-    const bukaEdit = (item) => {
-        setEditingId(item.id);
+    const tutupForm = () => {
+        if (submitting) return;
 
-        setForm({
-            judul: item.judul,
-            kategori: item.kategori,
-            tanggal: item.tanggal,
-            waktu: item.waktu,
-            lokasi: item.lokasi,
-            titikKumpul: item.titikKumpul,
-            rute: item.rute,
-            deskripsi: item.deskripsi,
-            tuntutan: item.tuntutan,
-            status: item.status,
-        });
-
-        setShowForm(true);
+        setShowForm(false);
+        setForm(formAwal);
     };
 
-    const simpanAgenda = (event) => {
+    const ubahForm = (field, value) => {
+        setForm((prev) => ({
+            ...prev,
+            [field]: value,
+        }));
+    };
+
+    const simpanAgenda = async (event) => {
         event.preventDefault();
 
-        if (
-            !form.judul.trim() ||
-            !form.tanggal ||
-            !form.waktu ||
-            !form.lokasi.trim()
-        ) {
-            alert('Lengkapi judul, tanggal, waktu, dan lokasi kegiatan.');
+        if (!form.tuntutan.trim()) {
+            alert('Masukkan minimal satu tuntutan atau tujuan aspirasi.');
             return;
         }
 
-        if (editingId) {
+        if (!form.posko.trim()) {
+            alert('Masukkan minimal satu informasi posko.');
+            return;
+        }
+
+        if (!form.link_gmaps.trim()) {
+            alert('Masukkan link Google Maps lokasi kegiatan.');
+            return;
+        }
+
+        const tuntutan = form.tuntutan
+            .split('\n')
+            .map((item) => item.trim())
+            .filter(Boolean);
+
+        const posko = form.posko
+            .split('\n')
+            .map((item) => item.trim())
+            .filter(Boolean);
+
+        if (tuntutan.length === 0 || posko.length === 0) {
+            alert('Tuntutan dan informasi posko wajib diisi.');
+            return;
+        }
+
+        try {
+            setSubmitting(true);
+
+            const payload = new FormData();
+
+            payload.append('judul', form.judul.trim());
+            payload.append('deskripsi', form.deskripsi.trim());
+            payload.append('waktu_mulai', form.waktu_mulai);
+            payload.append('rute', form.rute.trim());
+            payload.append('titik_kumpul', form.titik_kumpul.trim());
+            payload.append('link_gmaps', form.link_gmaps.trim());
+
+            if (form.gambar) {
+                payload.append('gambar', form.gambar);
+            }
+
+            tuntutan.forEach((item, index) => {
+                payload.append(`tuntutan[${index}]`, item);
+            });
+
+            posko.forEach((item, index) => {
+                payload.append(`posko[${index}]`, item);
+            });
+
+            await api.post('/aksi', payload);
+
+            setShowForm(false);
+            setForm(formAwal);
+
+            await loadAgenda();
+
+            alert('Agenda kegiatan berhasil ditambahkan.');
+        } catch (err) {
+            console.error('Gagal menyimpan agenda:', err);
+
+            const errors = err.response?.data?.errors;
+            const validationMessage = errors
+                ? Object.values(errors).flat().join('\n')
+                : '';
+
+            alert(
+                validationMessage ||
+                err.response?.data?.message ||
+                'Gagal menyimpan agenda kegiatan.'
+            );
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const ubahStatus = async (id, status) => {
+        try {
+            setUpdatingStatus(true);
+
+            const response = await api.patch(
+                `/aksi/${id}/status`,
+                { status }
+            );
+
+            const updated = response.data?.data;
+
             setAgenda((prev) =>
                 prev.map((item) =>
-                    item.id === editingId
-                        ? { ...item, ...form }
+                    item.id === id
+                        ? { ...item, ...(updated || {}), status }
                         : item
                 )
             );
 
             setSelectedAgenda((prev) =>
-                prev?.id === editingId
-                    ? { ...prev, ...form }
+                prev?.id === id
+                    ? { ...prev, ...(updated || {}), status }
                     : prev
             );
-        } else {
-            const agendaBaru = {
-                id: Date.now(),
-                ...form,
-                peserta: 0,
-                pembaruan: [
-                    'Agenda kegiatan berhasil dibuat.',
-                ],
-            };
+        } catch (err) {
+            console.error('Gagal mengubah status:', err);
 
-            setAgenda((prev) => [agendaBaru, ...prev]);
+            alert(
+                err.response?.data?.message ||
+                'Gagal memperbarui status kegiatan.'
+            );
+        } finally {
+            setUpdatingStatus(false);
         }
-
-        setShowForm(false);
-        setEditingId(null);
-        setForm(formAwal);
-    };
-
-    const hapusAgenda = (id) => {
-        const yakin = window.confirm(
-            'Yakin ingin menghapus agenda kegiatan ini?'
-        );
-
-        if (!yakin) return;
-
-        setAgenda((prev) =>
-            prev.filter((item) => item.id !== id)
-        );
-
-        setSelectedAgenda((prev) =>
-            prev?.id === id ? null : prev
-        );
-    };
-
-    const ubahStatus = (id, status) => {
-        setAgenda((prev) =>
-            prev.map((item) =>
-                item.id === id
-                    ? { ...item, status }
-                    : item
-            )
-        );
-
-        setSelectedAgenda((prev) =>
-            prev?.id === id
-                ? { ...prev, status }
-                : prev
-        );
-    };
-
-    const tambahPembaruan = (id) => {
-        if (!pembaruanBaru.trim()) {
-            alert('Isi pembaruan terlebih dahulu.');
-            return;
-        }
-
-        const teks = pembaruanBaru.trim();
-
-        setAgenda((prev) =>
-            prev.map((item) =>
-                item.id === id
-                    ? {
-                          ...item,
-                          pembaruan: [
-                              teks,
-                              ...item.pembaruan,
-                          ],
-                      }
-                    : item
-            )
-        );
-
-        setSelectedAgenda((prev) =>
-            prev?.id === id
-                ? {
-                      ...prev,
-                      pembaruan: [
-                          teks,
-                          ...prev.pembaruan,
-                      ],
-                  }
-                : prev
-        );
-
-        setPembaruanBaru('');
     };
 
     return (
@@ -359,7 +370,7 @@ export default function PanggungAksiAdmin() {
                             Manajemen Panggung Aksi
                         </h2>
                         <p className="mt-1 text-sm text-gray-500">
-                            Kelola agenda, peserta, dan informasi kegiatan publik.
+                            Kelola agenda dan pantau partisipasi masyarakat.
                         </p>
                     </div>
 
@@ -403,6 +414,20 @@ export default function PanggungAksiAdmin() {
                     />
                 </div>
 
+                {/* ERROR */}
+                {error && (
+                    <div className="flex items-start gap-3 rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-700">
+                        <AlertCircle size={19} className="mt-0.5 shrink-0" />
+                        <div className="flex-1">{error}</div>
+                        <button
+                            onClick={loadAgenda}
+                            className="font-semibold underline"
+                        >
+                            Coba lagi
+                        </button>
+                    </div>
+                )}
+
                 {/* FILTER */}
                 <div className="flex flex-col gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm lg:flex-row">
                     <div className="relative flex-1">
@@ -415,24 +440,19 @@ export default function PanggungAksiAdmin() {
                             type="text"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Cari nama kegiatan, lokasi, atau kategori..."
-                            className="w-full rounded-lg border border-gray-200 py-3 pl-10 pr-4 text-sm outline-none focus:border-blue-500"
+                            placeholder="Cari nama kegiatan, lokasi, atau rute..."
+                            className={`${inputClass} pl-10`}
                         />
                     </div>
 
                     <select
                         value={filterStatus}
-                        onChange={(e) =>
-                            setFilterStatus(e.target.value)
-                        }
-                        className="rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500"
+                        onChange={(e) => setFilterStatus(e.target.value)}
+                        className={`${inputClass} bg-white lg:w-52`}
                     >
                         <option value="semua">Semua Status</option>
                         {statusOptions.map((status) => (
-                            <option
-                                key={status.value}
-                                value={status.value}
-                            >
+                            <option key={status.value} value={status.value}>
                                 {status.label}
                             </option>
                         ))}
@@ -451,7 +471,17 @@ export default function PanggungAksiAdmin() {
                         </span>
                     </div>
 
-                    {agendaDitampilkan.length === 0 ? (
+                    {loading ? (
+                        <div className="rounded-xl border border-gray-100 bg-white py-16 text-center">
+                            <LoaderCircle
+                                size={30}
+                                className="mx-auto animate-spin text-blue-600"
+                            />
+                            <p className="mt-3 text-sm text-gray-500">
+                                Memuat agenda kegiatan...
+                            </p>
+                        </div>
+                    ) : agendaDitampilkan.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-gray-300 bg-white py-16 text-center">
                             <CalendarDays
                                 size={38}
@@ -463,96 +493,68 @@ export default function PanggungAksiAdmin() {
                             </h3>
 
                             <p className="mt-1 text-sm text-gray-500">
-                                Coba ubah kata kunci atau filter pencarian.
+                                Belum ada agenda atau tidak sesuai dengan pencarian.
                             </p>
                         </div>
                     ) : (
                         agendaDitampilkan.map((item) => (
                             <article
                                 key={item.id}
-                                className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm"
+                                className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm"
                             >
-                                <div className="flex flex-col justify-between gap-4 lg:flex-row">
-                                    <div className="flex-1">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-                                                {item.kategori}
-                                            </span>
+                                {item.gambar && (
+                                    <img
+                                        src={getGambarUrl(item.gambar)}
+                                        alt={item.judul}
+                                        className="h-52 w-full object-cover sm:h-64"
+                                    />
+                                )}
 
+                                <div className="p-5">
+                                    <div className="flex flex-col justify-between gap-4 lg:flex-row">
+                                        <div className="flex-1">
                                             <StatusBadge status={item.status} />
-                                        </div>
 
-                                        <h3 className="mt-3 text-lg font-bold text-gray-800">
-                                            {item.judul}
-                                        </h3>
+                                            <h3 className="mt-3 text-lg font-bold text-gray-800">
+                                                {item.judul}
+                                            </h3>
 
-                                        <p className="mt-2 line-clamp-2 text-sm leading-6 text-gray-500">
-                                            {item.deskripsi}
-                                        </p>
+                                            <p className="mt-2 line-clamp-2 text-sm leading-6 text-gray-500">
+                                                {item.deskripsi}
+                                            </p>
 
-                                        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                            <div className="flex items-center gap-2 text-sm text-gray-600">
-                                                <CalendarDays
-                                                    size={17}
-                                                    className="text-blue-600"
-                                                />
-                                                {formatTanggal(item.tanggal)}
-                                            </div>
+                                            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                                <div className="flex items-center gap-2 text-sm text-gray-600">
+                                                    <CalendarDays size={17} className="text-blue-600" />
+                                                    {formatTanggal(item.waktu_mulai)}
+                                                </div>
 
-                                            <div className="flex items-center gap-2 text-sm text-gray-600">
-                                                <Clock
-                                                    size={17}
-                                                    className="text-blue-600"
-                                                />
-                                                {item.waktu} WIB
-                                            </div>
+                                                <div className="flex items-center gap-2 text-sm text-gray-600">
+                                                    <Clock size={17} className="text-blue-600" />
+                                                    {formatWaktu(item.waktu_mulai)}
+                                                </div>
 
-                                            <div className="flex items-center gap-2 text-sm text-gray-600">
-                                                <MapPin
-                                                    size={17}
-                                                    className="text-blue-600"
-                                                />
-                                                {item.lokasi}
-                                            </div>
+                                                <div className="flex items-center gap-2 text-sm text-gray-600">
+                                                    <MapPin size={17} className="text-blue-600" />
+                                                    {item.titik_kumpul}
+                                                </div>
 
-                                            <div className="flex items-center gap-2 text-sm text-gray-600">
-                                                <Users
-                                                    size={17}
-                                                    className="text-blue-600"
-                                                />
-                                                {item.peserta} peserta RSVP
+                                                <div className="flex items-center gap-2 text-sm text-gray-600">
+                                                    <Users size={17} className="text-blue-600" />
+                                                    {Number(item.rsvp_count || 0)} peserta RSVP
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
 
-                                    <div className="flex flex-wrap items-start gap-2 lg:max-w-48 lg:justify-end">
-                                        <button
-                                            onClick={() =>
-                                                setSelectedAgenda(item)
-                                            }
-                                            title="Detail agenda"
-                                            className="rounded-lg border border-blue-100 p-2.5 text-blue-700 hover:bg-blue-50"
-                                        >
-                                            <Eye size={18} />
-                                        </button>
-
-                                        <button
-                                            onClick={() => bukaEdit(item)}
-                                            title="Edit agenda"
-                                            className="rounded-lg border border-gray-200 p-2.5 text-gray-600 hover:bg-gray-50"
-                                        >
-                                            <Pencil size={18} />
-                                        </button>
-
-                                        <button
-                                            onClick={() =>
-                                                hapusAgenda(item.id)
-                                            }
-                                            title="Hapus agenda"
-                                            className="rounded-lg border border-red-100 p-2.5 text-red-600 hover:bg-red-50"
-                                        >
-                                            <Trash2 size={18} />
-                                        </button>
+                                        <div className="flex items-start lg:justify-end">
+                                            <button
+                                                onClick={() => setSelectedAgenda(item)}
+                                                title="Detail agenda"
+                                                className="rounded-lg border border-blue-100 p-2.5 text-blue-700 hover:bg-blue-50"
+                                            >
+                                                <Eye size={18} />
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             </article>
@@ -560,257 +562,219 @@ export default function PanggungAksiAdmin() {
                     )}
                 </div>
 
-                {/* FORM TAMBAH / EDIT */}
+                {/* FORM TAMBAH */}
                 {showForm && (
                     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
                         <div className="my-auto max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-xl">
-                            <div className="sticky top-0 flex items-center justify-between border-b border-gray-100 bg-white p-5">
+                            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white p-5">
                                 <div>
                                     <h3 className="text-lg font-bold text-gray-800">
-                                        {editingId
-                                            ? 'Edit Agenda Kegiatan'
-                                            : 'Tambah Agenda Kegiatan'}
+                                        Tambah Agenda Kegiatan
                                     </h3>
-
                                     <p className="mt-1 text-sm text-gray-500">
                                         Lengkapi informasi kegiatan publik.
                                     </p>
                                 </div>
 
                                 <button
-                                    onClick={() => setShowForm(false)}
-                                    className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                                    onClick={tutupForm}
+                                    disabled={submitting}
+                                    className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 disabled:opacity-50"
                                 >
                                     <X size={20} />
                                 </button>
                             </div>
 
-                            <form
-                                onSubmit={simpanAgenda}
-                                className="space-y-5 p-5"
-                            >
-                                <div>
-                                    <label className="mb-2 block text-sm font-semibold text-gray-700">
-                                        Nama Kegiatan *
-                                    </label>
+                            <form onSubmit={simpanAgenda} className="space-y-5 p-5">
 
+                                <Field label="Nama Kegiatan" required>
                                     <input
                                         required
+                                        maxLength={200}
                                         value={form.judul}
-                                        onChange={(e) =>
-                                            setForm({
-                                                ...form,
-                                                judul: e.target.value,
-                                            })
-                                        }
+                                        onChange={(e) => ubahForm('judul', e.target.value)}
                                         placeholder="Contoh: Aksi Peduli Lingkungan"
-                                        className="w-full rounded-lg border border-gray-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
+                                        className={inputClass}
                                     />
-                                </div>
+                                </Field>
 
-                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                    <div>
-                                        <label className="mb-2 block text-sm font-semibold text-gray-700">
-                                            Kategori *
-                                        </label>
-
-                                        <select
-                                            value={form.kategori}
-                                            onChange={(e) =>
-                                                setForm({
-                                                    ...form,
-                                                    kategori: e.target.value,
-                                                })
-                                            }
-                                            className="w-full rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500"
-                                        >
-                                            {kategoriOptions.map((kategori) => (
-                                                <option
-                                                    key={kategori}
-                                                    value={kategori}
-                                                >
-                                                    {kategori}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-
-                                    <div>
-                                        <label className="mb-2 block text-sm font-semibold text-gray-700">
-                                            Status *
-                                        </label>
-
-                                        <select
-                                            value={form.status}
-                                            onChange={(e) =>
-                                                setForm({
-                                                    ...form,
-                                                    status: e.target.value,
-                                                })
-                                            }
-                                            className="w-full rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500"
-                                        >
-                                            {statusOptions.map((status) => (
-                                                <option
-                                                    key={status.value}
-                                                    value={status.value}
-                                                >
-                                                    {status.label}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-
-                                    <div>
-                                        <label className="mb-2 block text-sm font-semibold text-gray-700">
-                                            Tanggal *
-                                        </label>
-
-                                        <input
-                                            required
-                                            type="date"
-                                            value={form.tanggal}
-                                            onChange={(e) =>
-                                                setForm({
-                                                    ...form,
-                                                    tanggal: e.target.value,
-                                                })
-                                            }
-                                            className="w-full rounded-lg border border-gray-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="mb-2 block text-sm font-semibold text-gray-700">
-                                            Waktu *
-                                        </label>
-
-                                        <input
-                                            required
-                                            type="time"
-                                            value={form.waktu}
-                                            onChange={(e) =>
-                                                setForm({
-                                                    ...form,
-                                                    waktu: e.target.value,
-                                                })
-                                            }
-                                            className="w-full rounded-lg border border-gray-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="mb-2 block text-sm font-semibold text-gray-700">
-                                        Lokasi Kegiatan *
-                                    </label>
-
-                                    <input
+                                <Field label="Deskripsi Kegiatan" required>
+                                    <textarea
                                         required
-                                        value={form.lokasi}
-                                        onChange={(e) =>
-                                            setForm({
-                                                ...form,
-                                                lokasi: e.target.value,
-                                            })
-                                        }
-                                        placeholder="Nama tempat dan alamat kegiatan"
-                                        className="w-full rounded-lg border border-gray-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="mb-2 block text-sm font-semibold text-gray-700">
-                                        Titik Kumpul
-                                    </label>
-
-                                    <input
-                                        value={form.titikKumpul}
-                                        onChange={(e) =>
-                                            setForm({
-                                                ...form,
-                                                titikKumpul: e.target.value,
-                                            })
-                                        }
-                                        placeholder="Lokasi peserta berkumpul"
-                                        className="w-full rounded-lg border border-gray-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="mb-2 block text-sm font-semibold text-gray-700">
-                                        Rute Kegiatan
-                                    </label>
-
-                                    <textarea
-                                        rows={2}
-                                        value={form.rute}
-                                        onChange={(e) =>
-                                            setForm({
-                                                ...form,
-                                                rute: e.target.value,
-                                            })
-                                        }
-                                        placeholder="Tuliskan rute kegiatan jika ada..."
-                                        className="w-full rounded-lg border border-gray-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="mb-2 block text-sm font-semibold text-gray-700">
-                                        Deskripsi Kegiatan
-                                    </label>
-
-                                    <textarea
                                         rows={3}
                                         value={form.deskripsi}
-                                        onChange={(e) =>
-                                            setForm({
-                                                ...form,
-                                                deskripsi: e.target.value,
-                                            })
-                                        }
+                                        onChange={(e) => ubahForm('deskripsi', e.target.value)}
                                         placeholder="Jelaskan tujuan dan gambaran kegiatan..."
-                                        className="w-full rounded-lg border border-gray-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
+                                        className={inputClass}
                                     />
-                                </div>
+                                </Field>
 
-                                <div>
-                                    <label className="mb-2 block text-sm font-semibold text-gray-700">
-                                        Tuntutan atau Tujuan Aspirasi
+                                {/* UPLOAD GAMBAR */}
+                                <Field label="Gambar Agenda">
+                                    <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-300 p-6 text-center transition hover:border-blue-400 hover:bg-blue-50/40">
+                                        <ImagePlus size={30} className="text-blue-600" />
+
+                                        <span className="mt-2 text-sm font-semibold text-gray-700">
+                                            Pilih gambar agenda
+                                        </span>
+
+                                        <span className="mt-1 text-xs text-gray-400">
+                                            JPG, JPEG, PNG, atau WEBP. Maksimal 5 MB.
+                                        </span>
+
+                                        <input
+                                            type="file"
+                                            accept="image/jpeg,image/png,image/webp"
+                                            className="hidden"
+                                            onChange={(e) => {
+                                                const file = e.target.files?.[0];
+
+                                                if (!file) return;
+
+                                                if (file.size > 5 * 1024 * 1024) {
+                                                    alert('Ukuran gambar maksimal 5 MB.');
+                                                    e.target.value = '';
+                                                    return;
+                                                }
+
+                                                ubahForm('gambar', file);
+                                            }}
+                                        />
                                     </label>
 
+                                    {previewGambar && (
+                                        <div className="relative mt-3 overflow-hidden rounded-xl border border-gray-200">
+                                            <img
+                                                src={previewGambar}
+                                                alt="Preview gambar agenda"
+                                                className="max-h-64 w-full object-cover"
+                                            />
+
+                                            <button
+                                                type="button"
+                                                onClick={() => ubahForm('gambar', null)}
+                                                className="absolute right-3 top-3 rounded-full bg-white p-2 text-red-600 shadow hover:bg-red-50"
+                                                title="Hapus gambar"
+                                            >
+                                                <X size={17} />
+                                            </button>
+                                        </div>
+                                    )}
+                                </Field>
+
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <Field label="Tanggal dan Waktu" required>
+                                        <input
+                                            required
+                                            type="datetime-local"
+                                            value={form.waktu_mulai}
+                                            onChange={(e) => ubahForm('waktu_mulai', e.target.value)}
+                                            className={inputClass}
+                                        />
+                                    </Field>
+
+                                    <Field label="Titik Kumpul" required>
+                                        <input
+                                            required
+                                            maxLength={150}
+                                            value={form.titik_kumpul}
+                                            onChange={(e) => ubahForm('titik_kumpul', e.target.value)}
+                                            placeholder="Lokasi peserta berkumpul"
+                                            className={inputClass}
+                                        />
+                                    </Field>
+                                </div>
+
+                                <Field label="Rute Kegiatan" required>
                                     <textarea
+                                        required
+                                        rows={2}
+                                        value={form.rute}
+                                        onChange={(e) => ubahForm('rute', e.target.value)}
+                                        placeholder="Contoh: Alun-Alun → Jalan Sudirman → Taman Kota"
+                                        className={inputClass}
+                                    />
+                                </Field>
+
+                                <Field label="Link Google Maps" required>
+                                    <div className="relative">
+                                        <Navigation
+                                            size={18}
+                                            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                                        />
+
+                                        <input
+                                            required
+                                            type="url"
+                                            value={form.link_gmaps}
+                                            onChange={(e) => ubahForm('link_gmaps', e.target.value)}
+                                            placeholder="https://maps.app.goo.gl/..."
+                                            className={`${inputClass} pl-10`}
+                                        />
+                                    </div>
+
+                                    <p className="mt-1 text-xs text-gray-400">
+                                        Salin link lokasi dari aplikasi Google Maps.
+                                    </p>
+                                </Field>
+
+                                <Field label="Tuntutan atau Tujuan Aspirasi" required>
+                                    <textarea
+                                        required
                                         rows={3}
                                         value={form.tuntutan}
-                                        onChange={(e) =>
-                                            setForm({
-                                                ...form,
-                                                tuntutan: e.target.value,
-                                            })
-                                        }
-                                        placeholder="Tuliskan tuntutan atau tujuan yang ingin disampaikan..."
-                                        className="w-full rounded-lg border border-gray-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
+                                        onChange={(e) => ubahForm('tuntutan', e.target.value)}
+                                        placeholder={'Tuliskan satu tuntutan per baris.\nContoh:\nPerbaikan fasilitas umum\nPeningkatan pelayanan publik'}
+                                        className={inputClass}
+                                    />
+
+                                    <p className="mt-1 text-xs text-gray-400">
+                                        Setiap baris akan disimpan sebagai satu tuntutan.
+                                    </p>
+                                </Field>
+
+                                <div className="rounded-xl border border-gray-100 p-4">
+                                    <h4 className="flex items-center gap-2 font-semibold text-gray-800">
+                                        <ShieldCheck size={18} className="text-blue-600" />
+                                        Informasi Posko
+                                    </h4>
+
+                                    <p className="mt-1 text-xs text-gray-500">
+                                        Masukkan informasi posko, satu informasi per baris.
+                                    </p>
+
+                                    <textarea
+                                        required
+                                        rows={3}
+                                        value={form.posko}
+                                        onChange={(e) => ubahForm('posko', e.target.value)}
+                                        placeholder={'Contoh:\nPosko utama - Area parkir Alun-Alun\nPosko medis - Dekat pintu masuk'}
+                                        className={`${inputClass} mt-4`}
                                     />
                                 </div>
 
                                 <div className="flex flex-col-reverse justify-end gap-3 border-t border-gray-100 pt-5 sm:flex-row">
                                     <button
                                         type="button"
-                                        onClick={() => setShowForm(false)}
-                                        className="rounded-lg border border-gray-200 px-5 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50"
+                                        onClick={tutupForm}
+                                        disabled={submitting}
+                                        className="rounded-lg border border-gray-200 px-5 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
                                     >
                                         Batal
                                     </button>
 
                                     <button
                                         type="submit"
-                                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-orange-500 px-5 py-3 text-sm font-semibold text-white hover:bg-orange-600"
+                                        disabled={submitting}
+                                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-orange-500 px-5 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-60"
                                     >
-                                        <Save size={17} />
-                                        {editingId
-                                            ? 'Simpan Perubahan'
-                                            : 'Simpan Agenda'}
+                                        {submitting ? (
+                                            <LoaderCircle size={17} className="animate-spin" />
+                                        ) : (
+                                            <Save size={17} />
+                                        )}
+
+                                        {submitting ? 'Menyimpan...' : 'Simpan Agenda'}
                                     </button>
                                 </div>
                             </form>
@@ -822,6 +786,7 @@ export default function PanggungAksiAdmin() {
                 {selectedAgenda && (
                     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
                         <div className="my-auto max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-xl">
+
                             <div className="flex items-start justify-between border-b border-gray-100 p-5">
                                 <div>
                                     <span className="text-xs font-semibold uppercase tracking-wide text-blue-700">
@@ -833,9 +798,7 @@ export default function PanggungAksiAdmin() {
                                     </h3>
 
                                     <div className="mt-3">
-                                        <StatusBadge
-                                            status={selectedAgenda.status}
-                                        />
+                                        <StatusBadge status={selectedAgenda.status} />
                                     </div>
                                 </div>
 
@@ -848,76 +811,69 @@ export default function PanggungAksiAdmin() {
                             </div>
 
                             <div className="space-y-5 p-5">
+
+                                {selectedAgenda.gambar && (
+                                    <img
+                                        src={getGambarUrl(selectedAgenda.gambar)}
+                                        alt={selectedAgenda.judul}
+                                        className="max-h-72 w-full rounded-xl object-cover"
+                                    />
+                                )}
+
                                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                     <div className="rounded-lg bg-gray-50 p-4">
-                                        <CalendarDays
-                                            size={19}
-                                            className="text-blue-700"
-                                        />
-                                        <p className="mt-2 text-xs text-gray-500">
-                                            Tanggal
-                                        </p>
+                                        <CalendarDays size={19} className="text-blue-700" />
+                                        <p className="mt-2 text-xs text-gray-500">Tanggal</p>
                                         <p className="mt-1 text-sm font-semibold text-gray-800">
-                                            {formatTanggal(selectedAgenda.tanggal)}
+                                            {formatTanggal(selectedAgenda.waktu_mulai)}
                                         </p>
                                     </div>
 
                                     <div className="rounded-lg bg-gray-50 p-4">
-                                        <Clock
-                                            size={19}
-                                            className="text-blue-700"
-                                        />
-                                        <p className="mt-2 text-xs text-gray-500">
-                                            Waktu
-                                        </p>
+                                        <Clock size={19} className="text-blue-700" />
+                                        <p className="mt-2 text-xs text-gray-500">Waktu</p>
                                         <p className="mt-1 text-sm font-semibold text-gray-800">
-                                            {selectedAgenda.waktu} WIB
+                                            {formatWaktu(selectedAgenda.waktu_mulai)}
                                         </p>
                                     </div>
 
                                     <div className="rounded-lg bg-gray-50 p-4">
-                                        <MapPin
-                                            size={19}
-                                            className="text-blue-700"
-                                        />
-                                        <p className="mt-2 text-xs text-gray-500">
-                                            Lokasi
-                                        </p>
+                                        <MapPin size={19} className="text-blue-700" />
+                                        <p className="mt-2 text-xs text-gray-500">Titik Kumpul</p>
                                         <p className="mt-1 text-sm font-semibold text-gray-800">
-                                            {selectedAgenda.lokasi}
+                                            {selectedAgenda.titik_kumpul || '-'}
                                         </p>
                                     </div>
 
                                     <div className="rounded-lg bg-gray-50 p-4">
-                                        <Users
-                                            size={19}
-                                            className="text-blue-700"
-                                        />
-                                        <p className="mt-2 text-xs text-gray-500">
-                                            Peserta RSVP
-                                        </p>
+                                        <Users size={19} className="text-blue-700" />
+                                        <p className="mt-2 text-xs text-gray-500">Peserta RSVP</p>
                                         <p className="mt-1 text-sm font-semibold text-gray-800">
-                                            {selectedAgenda.peserta} orang
+                                            {Number(selectedAgenda.rsvp_count || 0)} orang
                                         </p>
                                     </div>
                                 </div>
+
+                                {/* GOOGLE MAPS */}
+                                {selectedAgenda.link_gmaps && (
+                                    <a
+                                        href={selectedAgenda.link_gmaps}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="flex items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"
+                                    >
+                                        <MapPin size={18} />
+                                        Buka Lokasi di Google Maps
+                                        <ExternalLink size={16} />
+                                    </a>
+                                )}
 
                                 <div>
                                     <h4 className="font-semibold text-gray-800">
                                         Deskripsi Kegiatan
                                     </h4>
-                                    <p className="mt-2 text-sm leading-7 text-gray-600">
+                                    <p className="mt-2 whitespace-pre-line text-sm leading-7 text-gray-600">
                                         {selectedAgenda.deskripsi || '-'}
-                                    </p>
-                                </div>
-
-                                <div>
-                                    <h4 className="flex items-center gap-2 font-semibold text-gray-800">
-                                        <MapPin size={17} />
-                                        Titik Kumpul
-                                    </h4>
-                                    <p className="mt-2 text-sm text-gray-600">
-                                        {selectedAgenda.titikKumpul || '-'}
                                     </p>
                                 </div>
 
@@ -926,7 +882,7 @@ export default function PanggungAksiAdmin() {
                                         <Route size={17} />
                                         Rute Kegiatan
                                     </h4>
-                                    <p className="mt-2 text-sm text-gray-600">
+                                    <p className="mt-2 whitespace-pre-line text-sm leading-7 text-gray-600">
                                         {selectedAgenda.rute || '-'}
                                     </p>
                                 </div>
@@ -936,12 +892,42 @@ export default function PanggungAksiAdmin() {
                                         <Megaphone size={17} />
                                         Tuntutan atau Tujuan
                                     </h4>
-                                    <p className="mt-2 text-sm leading-7 text-gray-600">
-                                        {selectedAgenda.tuntutan || '-'}
-                                    </p>
+
+                                    <ul className="mt-2 list-inside list-disc space-y-2 text-sm leading-6 text-gray-600">
+                                        {Array.isArray(selectedAgenda.tuntutan) &&
+                                        selectedAgenda.tuntutan.length > 0 ? (
+                                            selectedAgenda.tuntutan.map((item, index) => (
+                                                <li key={index}>{item}</li>
+                                            ))
+                                        ) : (
+                                            <li>-</li>
+                                        )}
+                                    </ul>
                                 </div>
 
-                                {/* STATUS */}
+                                <div>
+                                    <h4 className="flex items-center gap-2 font-semibold text-gray-800">
+                                        <ShieldCheck size={17} />
+                                        Informasi Posko
+                                    </h4>
+
+                                    <ul className="mt-2 list-inside list-disc space-y-2 text-sm leading-6 text-gray-600">
+                                        {Array.isArray(selectedAgenda.posko) &&
+                                        selectedAgenda.posko.length > 0 ? (
+                                            selectedAgenda.posko.map((item, index) => (
+                                                <li key={index}>
+                                                    {typeof item === 'string'
+                                                        ? item
+                                                        : JSON.stringify(item)}
+                                                </li>
+                                            ))
+                                        ) : (
+                                            <li>-</li>
+                                        )}
+                                    </ul>
+                                </div>
+
+                                {/* UBAH STATUS */}
                                 <div className="rounded-xl border border-gray-100 p-4">
                                     <h4 className="font-semibold text-gray-800">
                                         Ubah Status Kegiatan
@@ -949,13 +935,11 @@ export default function PanggungAksiAdmin() {
 
                                     <select
                                         value={selectedAgenda.status}
+                                        disabled={updatingStatus}
                                         onChange={(e) =>
-                                            ubahStatus(
-                                                selectedAgenda.id,
-                                                e.target.value
-                                            )
+                                            ubahStatus(selectedAgenda.id, e.target.value)
                                         }
-                                        className="mt-3 w-full rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500"
+                                        className={`${inputClass} mt-3 bg-white disabled:opacity-60`}
                                     >
                                         {statusOptions.map((status) => (
                                             <option
@@ -966,60 +950,13 @@ export default function PanggungAksiAdmin() {
                                             </option>
                                         ))}
                                     </select>
-                                </div>
 
-                                {/* PEMBARUAN LAPANGAN */}
-                                <div className="rounded-xl border border-gray-100 p-4">
-                                    <h4 className="flex items-center gap-2 font-semibold text-gray-800">
-                                        <MessageSquareText size={18} />
-                                        Pembaruan Informasi Lapangan
-                                    </h4>
-
-                                    <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                                        <input
-                                            value={pembaruanBaru}
-                                            onChange={(e) =>
-                                                setPembaruanBaru(e.target.value)
-                                            }
-                                            placeholder="Tulis pembaruan kegiatan..."
-                                            className="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-3 text-sm outline-none focus:border-blue-500"
-                                        />
-
-                                        <button
-                                            onClick={() =>
-                                                tambahPembaruan(
-                                                    selectedAgenda.id
-                                                )
-                                            }
-                                            className="rounded-lg bg-blue-700 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-800"
-                                        >
-                                            Tambahkan
-                                        </button>
-                                    </div>
-
-                                    <div className="mt-5 space-y-4">
-                                        {selectedAgenda.pembaruan.map(
-                                            (update, index) => (
-                                                <div
-                                                    key={`${index}-${update}`}
-                                                    className="flex gap-3"
-                                                >
-                                                    <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-700">
-                                                        <CheckCircle2 size={15} />
-                                                    </div>
-
-                                                    <div>
-                                                        <p className="text-sm leading-6 text-gray-700">
-                                                            {update}
-                                                        </p>
-                                                        <p className="mt-1 text-xs text-gray-400">
-                                                            Pembaruan Admin
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            )
-                                        )}
-                                    </div>
+                                    {updatingStatus && (
+                                        <p className="mt-2 flex items-center gap-2 text-xs text-gray-500">
+                                            <LoaderCircle size={14} className="animate-spin" />
+                                            Memperbarui status...
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div className="flex justify-end border-t border-gray-100 pt-4">

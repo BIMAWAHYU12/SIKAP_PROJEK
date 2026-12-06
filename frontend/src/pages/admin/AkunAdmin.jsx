@@ -9,10 +9,14 @@ import {
     Save,
     Eye,
     EyeOff,
+    CheckCircle2,
+    AlertCircle,
+    LoaderCircle,
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
 import DashboardLayout from '../../layouts/DashboardLayout';
+import api from '../../api/axios';
 
 export default function AkunAdmin() {
     const { user } = useAuth();
@@ -30,7 +34,11 @@ export default function AkunAdmin() {
     });
 
     const [showPassword, setShowPassword] = useState(false);
-    const [pesan, setPesan] = useState('');
+    const [loadingPassword, setLoadingPassword] = useState(false);
+    const [pesan, setPesan] = useState({
+        tipe: '',
+        teks: '',
+    });
 
     const aktivitas = [
         {
@@ -50,28 +58,85 @@ export default function AkunAdmin() {
         },
     ];
 
-    const handlePassword = (e) => {
+    const handlePassword = async (e) => {
         e.preventDefault();
 
+        setPesan({
+            tipe: '',
+            teks: '',
+        });
+
         if (!password.lama || !password.baru || !password.konfirmasi) {
-            setPesan('Semua kolom kata sandi wajib diisi.');
+            setPesan({
+                tipe: 'error',
+                teks: 'Semua kolom kata sandi wajib diisi.',
+            });
             return;
         }
 
         if (password.baru.length < 8) {
-            setPesan('Kata sandi baru minimal 8 karakter.');
+            setPesan({
+                tipe: 'error',
+                teks: 'Kata sandi baru minimal 8 karakter.',
+            });
             return;
         }
 
         if (password.baru !== password.konfirmasi) {
-            setPesan('Konfirmasi kata sandi tidak cocok.');
+            setPesan({
+                tipe: 'error',
+                teks: 'Konfirmasi kata sandi tidak cocok.',
+            });
             return;
         }
 
-        setPesan(
-            'Validasi berhasil. Fitur ganti kata sandi belum terhubung ke API.'
-        );
-        setPassword({ lama: '', baru: '', konfirmasi: '' });
+        if (password.lama === password.baru) {
+            setPesan({
+                tipe: 'error',
+                teks: 'Kata sandi baru harus berbeda dari kata sandi lama.',
+            });
+            return;
+        }
+
+        setLoadingPassword(true);
+
+        try {
+            const response = await api.put('/akun/kata-sandi', {
+                kata_sandi_lama: password.lama,
+                kata_sandi_baru: password.baru,
+                kata_sandi_baru_confirmation: password.konfirmasi,
+            });
+
+            setPesan({
+                tipe: 'success',
+                teks: response.data.message || 'Kata sandi berhasil diperbarui.',
+            });
+
+            setPassword({
+                lama: '',
+                baru: '',
+                konfirmasi: '',
+            });
+        } catch (error) {
+            const errors = error.response?.data?.errors;
+
+            let errorMessage =
+                error.response?.data?.message ||
+                'Gagal memperbarui kata sandi. Silakan coba lagi.';
+
+            if (errors?.kata_sandi_lama) {
+                errorMessage = errors.kata_sandi_lama[0];
+            } else if (errors?.kata_sandi_baru) {
+                errorMessage = errors.kata_sandi_baru[0];
+            }
+
+            setPesan({
+                tipe: 'error',
+                teks: errorMessage,
+            });
+        } finally {
+            setLoadingPassword(false);
+        }
     };
 
     const toggleNotifikasi = (key) => {
@@ -81,6 +146,30 @@ export default function AkunAdmin() {
         }));
     };
 
+    const daftarNotifikasi = [
+        {
+            key: 'laporanWarga',
+            title: 'Laporan Warga',
+            desc: 'Pemberitahuan ketika terdapat laporan baru.',
+        },
+        {
+            key: 'aktivitasSistem',
+            title: 'Aktivitas Sistem',
+            desc: 'Pemberitahuan terkait aktivitas administrasi.',
+        },
+        {
+            key: 'informasiBaru',
+            title: 'Informasi Baru',
+            desc: 'Pemberitahuan ketika ada informasi baru.',
+        },
+    ];
+
+    const daftarPassword = [
+        { key: 'lama', label: 'Kata Sandi Lama' },
+        { key: 'baru', label: 'Kata Sandi Baru' },
+        { key: 'konfirmasi', label: 'Konfirmasi Kata Sandi' },
+    ];
+
     return (
         <DashboardLayout
             title="Akun Admin"
@@ -88,12 +177,13 @@ export default function AkunAdmin() {
         >
             <div className="space-y-6">
 
-                {/* Profil */}
+                {/* INFORMASI PROFIL */}
                 <section className="rounded-2xl border border-slate-200 bg-white p-6">
                     <div className="mb-6 flex items-center gap-3">
                         <div className="rounded-xl bg-blue-50 p-3 text-blue-700">
                             <UserRound size={22} />
                         </div>
+
                         <div>
                             <h2 className="font-bold text-slate-800">
                                 Informasi Profil
@@ -113,6 +203,7 @@ export default function AkunAdmin() {
                             <h3 className="text-xl font-bold text-slate-800">
                                 {user?.nama || 'Administrator'}
                             </h3>
+
                             <p className="mt-1 text-sm text-slate-500">
                                 {user?.email || 'Email tidak tersedia'}
                             </p>
@@ -147,7 +238,7 @@ export default function AkunAdmin() {
                             <p className="text-xs font-medium text-slate-500">
                                 Peran Akun
                             </p>
-                            <p className="mt-1 font-semibold text-slate-800">
+                            <p className="mt-1 font-semibold capitalize text-slate-800">
                                 {user?.peran || 'admin'}
                             </p>
                         </div>
@@ -163,12 +254,13 @@ export default function AkunAdmin() {
                     </div>
                 </section>
 
-                {/* Notifikasi */}
+                {/* PREFERENSI NOTIFIKASI */}
                 <section className="rounded-2xl border border-slate-200 bg-white p-6">
                     <div className="mb-5 flex items-center gap-3">
                         <div className="rounded-xl bg-orange-50 p-3 text-orange-600">
                             <Bell size={22} />
                         </div>
+
                         <div>
                             <h2 className="font-bold text-slate-800">
                                 Preferensi Notifikasi
@@ -180,23 +272,7 @@ export default function AkunAdmin() {
                     </div>
 
                     <div className="space-y-4">
-                        {[
-                            {
-                                key: 'laporanWarga',
-                                title: 'Laporan Warga',
-                                desc: 'Pemberitahuan ketika terdapat laporan baru.',
-                            },
-                            {
-                                key: 'aktivitasSistem',
-                                title: 'Aktivitas Sistem',
-                                desc: 'Pemberitahuan terkait aktivitas administrasi.',
-                            },
-                            {
-                                key: 'informasiBaru',
-                                title: 'Informasi Baru',
-                                desc: 'Pemberitahuan ketika ada informasi baru.',
-                            },
-                        ].map((item) => (
+                        {daftarNotifikasi.map((item) => (
                             <div
                                 key={item.key}
                                 className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4 last:border-0 last:pb-0"
@@ -231,14 +307,20 @@ export default function AkunAdmin() {
                             </div>
                         ))}
                     </div>
+
+                    <p className="mt-5 text-xs text-slate-400">
+                        Pengaturan notifikasi masih bersifat sementara dan
+                        belum disimpan ke database.
+                    </p>
                 </section>
 
-                {/* Ganti Password */}
+                {/* KEAMANAN AKUN */}
                 <section className="rounded-2xl border border-slate-200 bg-white p-6">
                     <div className="mb-5 flex items-center gap-3">
                         <div className="rounded-xl bg-blue-50 p-3 text-blue-700">
                             <LockKeyhole size={22} />
                         </div>
+
                         <div>
                             <h2 className="font-bold text-slate-800">
                                 Keamanan Akun
@@ -250,11 +332,7 @@ export default function AkunAdmin() {
                     </div>
 
                     <form onSubmit={handlePassword} className="space-y-4">
-                        {[
-                            { key: 'lama', label: 'Kata Sandi Lama' },
-                            { key: 'baru', label: 'Kata Sandi Baru' },
-                            { key: 'konfirmasi', label: 'Konfirmasi Kata Sandi' },
-                        ].map((item) => (
+                        {daftarPassword.map((item) => (
                             <div key={item.key}>
                                 <label className="mb-2 block text-sm font-medium text-slate-700">
                                     {item.label}
@@ -264,22 +342,28 @@ export default function AkunAdmin() {
                                     <input
                                         type={showPassword ? 'text' : 'password'}
                                         value={password[item.key]}
-                                        onChange={(e) =>
+                                        onChange={(e) => {
                                             setPassword((prev) => ({
                                                 ...prev,
                                                 [item.key]: e.target.value,
-                                            }))
-                                        }
+                                            }));
+
+                                            setPesan({
+                                                tipe: '',
+                                                teks: '',
+                                            });
+                                        }}
                                         className="w-full rounded-xl border border-slate-200 px-4 py-3 pr-12 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                                         placeholder={`Masukkan ${item.label.toLowerCase()}`}
+                                        autoComplete="new-password"
                                     />
 
                                     <button
                                         type="button"
                                         onClick={() =>
-                                            setShowPassword(!showPassword)
+                                            setShowPassword((prev) => !prev)
                                         }
-                                        className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400"
+                                        className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                                         aria-label="Tampilkan atau sembunyikan kata sandi"
                                     >
                                         {showPassword ? (
@@ -292,28 +376,60 @@ export default function AkunAdmin() {
                             </div>
                         ))}
 
-                        {pesan && (
-                            <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-700">
-                                {pesan}
-                            </p>
+                        {pesan.teks && (
+                            <div
+                                className={`flex items-start gap-2 rounded-xl p-3 text-sm ${
+                                    pesan.tipe === 'success'
+                                        ? 'bg-green-50 text-green-700'
+                                        : 'bg-red-50 text-red-700'
+                                }`}
+                            >
+                                {pesan.tipe === 'success' ? (
+                                    <CheckCircle2
+                                        size={18}
+                                        className="mt-0.5 shrink-0"
+                                    />
+                                ) : (
+                                    <AlertCircle
+                                        size={18}
+                                        className="mt-0.5 shrink-0"
+                                    />
+                                )}
+
+                                <p>{pesan.teks}</p>
+                            </div>
                         )}
 
                         <button
                             type="submit"
-                            className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-800"
+                            disabled={loadingPassword}
+                            className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                            <Save size={17} />
-                            Simpan Perubahan
+                            {loadingPassword ? (
+                                <>
+                                    <LoaderCircle
+                                        size={17}
+                                        className="animate-spin"
+                                    />
+                                    Menyimpan...
+                                </>
+                            ) : (
+                                <>
+                                    <Save size={17} />
+                                    Simpan Perubahan
+                                </>
+                            )}
                         </button>
                     </form>
                 </section>
 
-                {/* Aktivitas */}
+                {/* RIWAYAT AKTIVITAS */}
                 <section className="rounded-2xl border border-slate-200 bg-white p-6">
                     <div className="mb-5 flex items-center gap-3">
                         <div className="rounded-xl bg-green-50 p-3 text-green-700">
                             <Activity size={22} />
                         </div>
+
                         <div>
                             <h2 className="font-bold text-slate-800">
                                 Riwayat Aktivitas
@@ -328,15 +444,18 @@ export default function AkunAdmin() {
                         {aktivitas.map((item, index) => (
                             <div key={index} className="flex gap-4">
                                 <div className="mt-1 h-3 w-3 shrink-0 rounded-full bg-blue-600" />
+
                                 <div className="flex-1 border-b border-slate-100 pb-4 last:border-0 last:pb-0">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <p className="font-semibold text-slate-800">
                                             {item.judul}
                                         </p>
+
                                         <span className="text-xs text-slate-400">
                                             {item.waktu}
                                         </span>
                                     </div>
+
                                     <p className="mt-1 text-sm text-slate-500">
                                         {item.deskripsi}
                                     </p>
@@ -344,13 +463,11 @@ export default function AkunAdmin() {
                             </div>
                         ))}
                     </div>
-                </section>
 
-                <p className="text-xs text-slate-400">
-                    Catatan: Pengaturan notifikasi, perubahan kata sandi, dan
-                    riwayat aktivitas pada halaman ini masih menggunakan data
-                    simulasi dan belum tersimpan ke database.
-                </p>
+                    <p className="mt-4 text-xs text-slate-400">
+                        Riwayat aktivitas masih menggunakan data simulasi.
+                    </p>
+                </section>
             </div>
         </DashboardLayout>
     );

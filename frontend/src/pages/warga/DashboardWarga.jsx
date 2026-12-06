@@ -1,11 +1,10 @@
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
     Newspaper,
     MessageSquareText,
     Vote,
-    Handshake,
     LifeBuoy,
     Megaphone,
     CalendarDays,
@@ -21,122 +20,17 @@ import {
     ThumbsUp,
     Minus,
     ThumbsDown,
-    ClipboardList,
     BarChart3,
+    RefreshCw,
+    AlertCircle,
 } from 'lucide-react';
 
-import {
-    ResponsiveContainer,
-    LineChart,
-    Line,
-    XAxis,
-    YAxis,
-    Tooltip,
-    CartesianGrid,
-} from 'recharts';
-
 import { useAuth } from '../../context/AuthContext';
+import api from '../../api/axios';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import WelcomeBanner from '../../components/dashboard/WelcomeBanner';
 
-// DATA STATIS
-const highlights = [
-    {
-        category: 'PENGUMUMAN',
-        title: 'Partisipasi Publik untuk Lingkungan yang Lebih Baik',
-        description:
-            'Mari berkontribusi dalam menyampaikan aspirasi dan mengawal kebijakan publik.',
-        date: '30 November 2026',
-        color: 'bg-blue-700',
-    },
-    {
-        category: 'INFORMASI PUBLIK',
-        title: 'Wujudkan Pemerintahan yang Transparan',
-        description:
-            'Pantau perkembangan petisi, polling, dan berbagai kegiatan publik melalui SIKAP.',
-        date: '28 November 2026',
-        color: 'bg-[#24558B]',
-    },
-    {
-        category: 'KEGIATAN',
-        title: 'Suara Masyarakat, Dasar Perubahan',
-        description:
-            'Setiap aspirasi memiliki arti. Sampaikan pendapat Anda melalui platform SIKAP.',
-        date: '25 November 2026',
-        color: 'bg-slate-700',
-    },
-];
-
-const satisfactionData = [
-    { month: 'Jun', satisfaction: 62 },
-    { month: 'Jul', satisfaction: 68 },
-    { month: 'Agu', satisfaction: 65 },
-    { month: 'Sep', satisfaction: 72 },
-    { month: 'Okt', satisfaction: 76 },
-    { month: 'Nov', satisfaction: 82 },
-];
-
-const complaintSectors = [
-    { name: 'Pendidikan', percentage: 38, color: 'bg-blue-600' },
-    { name: 'Fasilitas Umum', percentage: 27, color: 'bg-orange-500' },
-    { name: 'Lingkungan', percentage: 19, color: 'bg-emerald-500' },
-];
-
-const petitions = [
-    {
-        title: 'Perbaikan Fasilitas Jalan Umum',
-        signatures: 1250,
-        target: 1500,
-        status: 'Berpengaruh',
-        color: 'text-emerald-700 bg-emerald-50',
-    },
-    {
-        title: 'Peningkatan Kualitas Pendidikan',
-        signatures: 680,
-        target: 1200,
-        status: 'Dalam Proses',
-        color: 'text-orange-700 bg-orange-50',
-    },
-    {
-        title: 'Penambahan Ruang Terbuka Hijau',
-        signatures: 320,
-        target: 1000,
-        status: 'Belum Berdampak',
-        color: 'text-slate-600 bg-slate-100',
-    },
-];
-
-const polls = [
-    {
-        title: 'Prioritas pembangunan fasilitas publik',
-        result: 'Diterima',
-        percentage: 78,
-        color: 'text-emerald-700 bg-emerald-50',
-    },
-    {
-        title: 'Evaluasi layanan transportasi umum',
-        result: 'Belum Ditindaklanjuti',
-        percentage: 64,
-        color: 'text-orange-700 bg-orange-50',
-    },
-];
-
-const actions = [
-    {
-        title: 'Aksi Peduli Lingkungan',
-        location: 'Alun-alun Kota',
-        time: '09.00 - 12.00 WIB',
-        participants: 120,
-        status: 'Berlangsung',
-    },
-    {
-        title: 'Diskusi Aspirasi Pendidikan',
-        location: 'Gedung Serbaguna',
-        time: '13.00 - 15.00 WIB',
-        participants: 85,
-        status: 'Akan Dimulai',
-    },
-];
+const API_STORAGE_URL = 'http://127.0.0.1:8000/storage/';
 
 const services = [
     {
@@ -169,30 +63,312 @@ const services = [
     },
 ];
 
+function getImageUrl(path) {
+    if (!path) return null;
+
+    if (path.startsWith('http')) {
+        return path;
+    }
+
+    return `${API_STORAGE_URL}${path.replace(/^\/+/, '')}`;
+}
+
+function formatNumber(value) {
+    return Number(value || 0).toLocaleString('id-ID');
+}
+
+function formatDate(value) {
+    if (!value) return '-';
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) return '-';
+
+    return date.toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    });
+}
+
+function formatTime(value) {
+    if (!value) return '-';
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) return '-';
+
+    return date.toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+    }) + ' WIB';
+}
+
+function getPetitionStatus(status) {
+    const statuses = {
+        pengumpulan: {
+            label: 'Pengumpulan',
+            color: 'text-orange-700 bg-orange-50',
+        },
+        terkirim: {
+            label: 'Terkirim',
+            color: 'text-blue-700 bg-blue-50',
+        },
+        diterima: {
+            label: 'Diterima',
+            color: 'text-emerald-700 bg-emerald-50',
+        },
+        ditolak: {
+            label: 'Ditolak',
+            color: 'text-red-700 bg-red-50',
+        },
+    };
+
+    return statuses[status] || {
+        label: status || 'Belum diketahui',
+        color: 'text-slate-600 bg-slate-100',
+    };
+}
+
+function getActionStatus(status) {
+    const statuses = {
+        akan_datang: {
+            label: 'Akan Datang',
+            color: 'text-orange-700 bg-orange-50',
+        },
+        berlangsung: {
+            label: 'Berlangsung',
+            color: 'text-emerald-700 bg-emerald-50',
+        },
+        selesai: {
+            label: 'Selesai',
+            color: 'text-slate-600 bg-slate-100',
+        },
+    };
+
+    return statuses[status] || {
+        label: status || 'Belum diketahui',
+        color: 'text-slate-600 bg-slate-100',
+    };
+}
+
+function getPollingStatus(status) {
+    const statuses = {
+        berjalan: {
+            label: 'Berjalan',
+            color: 'text-emerald-700 bg-emerald-50',
+        },
+        diadopsi: {
+            label: 'Diadopsi',
+            color: 'text-blue-700 bg-blue-50',
+        },
+        stagnan: {
+            label: 'Belum Ditindaklanjuti',
+            color: 'text-orange-700 bg-orange-50',
+        },
+    };
+
+    return statuses[status] || {
+        label: status || 'Belum diketahui',
+        color: 'text-slate-600 bg-slate-100',
+    };
+}
+
 export default function DashboardWarga() {
     const { user } = useAuth();
+
     const [activeSlide, setActiveSlide] = useState(0);
-    const [selectedVote, setSelectedVote] = useState(null);
+
+    const [banners, setBanners] = useState([]);
+    const [petitions, setPetitions] = useState([]);
+    const [polls, setPolls] = useState([]);
+    const [actions, setActions] = useState([]);
+
+    const [monthlyPoll, setMonthlyPoll] = useState(null);
+    const [pollResults, setPollResults] = useState([]);
+
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [voteLoading, setVoteLoading] = useState(false);
+    const [selectedVote, setSelectedVote] = useState('');
 
     const firstName = user?.nama?.split(' ')[0] || 'Warga';
 
+    const loadDashboard = useCallback(async () => {
+        setLoading(true);
+        setError('');
+
+        try {
+            const results = await Promise.allSettled([
+                api.get('/konten', {
+                    params: { jenis: 'banner' },
+                }),
+                api.get('/petisi'),
+                api.get('/polling'),
+                api.get('/aksi'),
+            ]);
+
+            const [bannerResult, petitionResult, pollResult, actionResult] =
+                results;
+
+            if (bannerResult.status === 'fulfilled') {
+                setBanners(bannerResult.value.data.data || []);
+            } else {
+                setBanners([]);
+                console.error('Gagal mengambil banner:', bannerResult.reason);
+            }
+
+            if (petitionResult.status === 'fulfilled') {
+                setPetitions(petitionResult.value.data.data || []);
+            } else {
+                setPetitions([]);
+                console.error('Gagal mengambil petisi:', petitionResult.reason);
+            }
+
+            if (pollResult.status === 'fulfilled') {
+                const allPolls = pollResult.value.data.data || [];
+
+                setPolls(allPolls);
+
+                const monthly = allPolls.find(
+                    (item) => item.jenis === 'bulanan'
+                );
+
+                if (monthly) {
+                    try {
+                        const detail = await api.get(`/polling/${monthly.id}`);
+
+                        const detailData = detail.data.data;
+
+                        setMonthlyPoll(detailData.polling || monthly);
+                        setPollResults(detailData.hasil_suara || []);
+                    } catch (err) {
+                        console.error('Gagal mengambil detail polling:', err);
+                        setMonthlyPoll(monthly);
+                        setPollResults([]);
+                    }
+                } else {
+                    setMonthlyPoll(null);
+                    setPollResults([]);
+                }
+            } else {
+                setPolls([]);
+                setMonthlyPoll(null);
+                setPollResults([]);
+                console.error('Gagal mengambil polling:', pollResult.reason);
+            }
+
+            if (actionResult.status === 'fulfilled') {
+                setActions(actionResult.value.data.data || []);
+            } else {
+                setActions([]);
+                console.error('Gagal mengambil aksi:', actionResult.reason);
+            }
+
+            if (
+                results.every((result) => result.status === 'rejected')
+            ) {
+                setError(
+                    'Tidak dapat mengambil data dari server. Periksa koneksi backend.'
+                );
+            }
+        } catch (err) {
+            console.error('Kesalahan dashboard:', err);
+            setError('Terjadi kesalahan saat mengambil data dashboard.');
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadDashboard();
+    }, [loadDashboard]);
+
+    const handleVote = async (choice) => {
+        if (!monthlyPoll || voteLoading) return;
+
+        setVoteLoading(true);
+        setError('');
+
+        try {
+            await api.post(`/polling/${monthlyPoll.id}/vote`, {
+                pilihan: choice,
+            });
+
+            setSelectedVote(choice);
+
+            const detail = await api.get(`/polling/${monthlyPoll.id}`);
+            const detailData = detail.data.data;
+
+            setMonthlyPoll(detailData.polling || monthlyPoll);
+            setPollResults(detailData.hasil_suara || []);
+
+            await loadDashboard();
+        } catch (err) {
+            const message =
+                err.response?.data?.message ||
+                'Gagal mengirim penilaian. Silakan coba lagi.';
+
+            setError(message);
+        } finally {
+            setVoteLoading(false);
+        }
+    };
+
     const nextSlide = () => {
-        setActiveSlide((prev) => (prev + 1) % highlights.length);
+        if (banners.length === 0) return;
+
+        setActiveSlide((prev) => (prev + 1) % banners.length);
     };
 
     const prevSlide = () => {
+        if (banners.length === 0) return;
+
         setActiveSlide(
-            (prev) => (prev - 1 + highlights.length) % highlights.length
+            (prev) => (prev - 1 + banners.length) % banners.length
         );
     };
 
-    const currentHighlight = highlights[activeSlide];
+    const currentBanner = banners[activeSlide];
 
-    const totalPetitions = petitions.length;
     const totalSignatures = petitions.reduce(
-        (total, petition) => total + petition.signatures,
+        (total, petition) =>
+            total + Number(petition.tanda_tangan_count || 0),
         0
     );
+
+    const activePetitions = petitions.filter(
+        (petition) => petition.status === 'pengumpulan'
+    );
+
+    const activePolls = polls.filter(
+        (poll) => poll.status_tindak_lanjut === 'berjalan'
+    );
+
+    const availableActions = actions.filter(
+        (action) => action.status !== 'selesai'
+    );
+
+    const totalVotes = polls.reduce(
+        (total, poll) => total + Number(poll.suara_count || 0),
+        0
+    );
+
+    const totalRsvp = actions.reduce(
+        (total, action) => total + Number(action.rsvp_count || 0),
+        0
+    );
+
+    const totalInteractions = totalSignatures + totalVotes + totalRsvp;
+
+    const totalMonthlyVotes = pollResults.reduce(
+        (total, item) => total + Number(item.total || 0),
+        0
+    );
+
+    const firstThreePetitions = petitions.slice(0, 3);
+    const firstTwoPolls = polls.slice(0, 2);
+    const firstTwoActions = actions.slice(0, 2);
 
     return (
         <DashboardLayout
@@ -201,252 +377,244 @@ export default function DashboardWarga() {
         >
             <div className="space-y-8">
 
-                {/* SAMBUTAN */}
                 <WelcomeBanner name={firstName} />
 
-                {/* HIGHLIGHT INFORMASI */}
+                {/* ERROR */}
+                {error && (
+                    <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                        <AlertCircle size={19} className="mt-0.5 shrink-0" />
+                        <div className="flex-1">{error}</div>
+                        <button
+                            onClick={loadDashboard}
+                            className="font-semibold underline"
+                        >
+                            Coba lagi
+                        </button>
+                    </div>
+                )}
+
+                {/* HIGHLIGHT */}
                 <section>
                     <SectionHeading
                         title="Highlight Informasi"
                         subtitle="Informasi dan pengumuman penting untuk masyarakat."
                     />
 
-                    <div
-                        className={`relative overflow-hidden rounded-2xl p-6 text-white md:p-8 ${currentHighlight.color}`}
-                    >
-                        <div className="relative z-10 max-w-2xl">
-                            <span className="rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold tracking-wide">
-                                {currentHighlight.category}
-                            </span>
-
-                            <h2 className="mt-5 text-xl font-bold leading-snug md:text-2xl">
-                                {currentHighlight.title}
-                            </h2>
-
-                            <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/80">
-                                {currentHighlight.description}
-                            </p>
-
-                            <div className="mt-5 flex flex-wrap items-center gap-4">
-                                <Link
-                                    to="/informasi"
-                                    className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-blue-800 transition hover:bg-blue-50"
-                                >
-                                    Baca Selengkapnya
-                                    <ArrowUpRight size={16} />
-                                </Link>
-
-                                <span className="text-xs text-white/70">
-                                    {currentHighlight.date}
+                    {loading ? (
+                        <LoadingCard />
+                    ) : currentBanner ? (
+                        <div
+                            className="relative min-h-64 overflow-hidden rounded-2xl bg-blue-800 bg-cover bg-center p-6 text-white md:p-8"
+                            style={
+                                currentBanner.gambar
+                                    ? {
+                                          backgroundImage: `linear-gradient(90deg, rgba(15, 45, 85, 0.94), rgba(15, 45, 85, 0.55)), url("${getImageUrl(currentBanner.gambar)}")`,
+                                      }
+                                    : {}
+                            }
+                        >
+                            <div className="relative z-10 max-w-2xl">
+                                <span className="rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold tracking-wide">
+                                    {currentBanner.kategori || 'PENGUMUMAN'}
                                 </span>
+
+                                <h2 className="mt-5 text-xl font-bold leading-snug md:text-2xl">
+                                    {currentBanner.judul}
+                                </h2>
+
+                                <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/80">
+                                    {currentBanner.isi || 'Informasi resmi dari SIKAP.'}
+                                </p>
+
+                                <div className="mt-5 flex flex-wrap items-center gap-4">
+                                    <Link
+                                        to="/informasi"
+                                        className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-blue-800 transition hover:bg-blue-50"
+                                    >
+                                        Baca Selengkapnya
+                                        <ArrowUpRight size={16} />
+                                    </Link>
+
+                                    <span className="text-xs text-white/70">
+                                        {formatDate(currentBanner.dibuat_pada)}
+                                    </span>
+                                </div>
                             </div>
+
+                            {banners.length > 1 && (
+                                <>
+                                    <div className="absolute bottom-5 right-6 z-10 flex items-center gap-2">
+                                        <button
+                                            onClick={prevSlide}
+                                            aria-label="Informasi sebelumnya"
+                                            className="rounded-lg border border-white/30 bg-white/10 p-2 transition hover:bg-white/20"
+                                        >
+                                            <ChevronLeft size={18} />
+                                        </button>
+
+                                        <button
+                                            onClick={nextSlide}
+                                            aria-label="Informasi selanjutnya"
+                                            className="rounded-lg border border-white/30 bg-white/10 p-2 transition hover:bg-white/20"
+                                        >
+                                            <ChevronRight size={18} />
+                                        </button>
+                                    </div>
+
+                                    <div className="absolute bottom-7 left-6 z-10 flex gap-1.5">
+                                        {banners.map((banner, index) => (
+                                            <button
+                                                key={banner.id}
+                                                onClick={() => setActiveSlide(index)}
+                                                aria-label={`Pilih informasi ${index + 1}`}
+                                                className={`h-1.5 rounded-full transition-all ${
+                                                    activeSlide === index
+                                                        ? 'w-7 bg-white'
+                                                        : 'w-2 bg-white/40'
+                                                }`}
+                                            />
+                                        ))}
+                                    </div>
+                                </>
+                            )}
                         </div>
-
-                        <div className="absolute -right-12 -top-16 h-64 w-64 rounded-full border-[35px] border-white/10" />
-
-                        <div className="absolute bottom-5 right-6 z-10 flex items-center gap-2">
-                            <button
-                                onClick={prevSlide}
-                                aria-label="Informasi sebelumnya"
-                                className="rounded-lg border border-white/30 bg-white/10 p-2 transition hover:bg-white/20"
-                            >
-                                <ChevronLeft size={18} />
-                            </button>
-
-                            <button
-                                onClick={nextSlide}
-                                aria-label="Informasi selanjutnya"
-                                className="rounded-lg border border-white/30 bg-white/10 p-2 transition hover:bg-white/20"
-                            >
-                                <ChevronRight size={18} />
-                            </button>
-                        </div>
-
-                        <div className="absolute bottom-7 left-6 z-10 flex gap-1.5 md:left-auto md:right-28">
-                            {highlights.map((item, index) => (
-                                <button
-                                    key={item.title}
-                                    onClick={() => setActiveSlide(index)}
-                                    aria-label={`Pilih informasi ${index + 1}`}
-                                    className={`h-1.5 rounded-full transition-all ${
-                                        activeSlide === index
-                                            ? 'w-7 bg-white'
-                                            : 'w-2 bg-white/40'
-                                    }`}
-                                />
-                            ))}
-                        </div>
-                    </div>
+                    ) : (
+                        <EmptyState message="Belum ada banner informasi yang tersedia." />
+                    )}
                 </section>
 
-                {/* RINGKASAN STATISTIK */}
+                {/* STATISTIK */}
                 <section>
                     <SectionHeading
                         title="Ringkasan Partisipasi"
-                        subtitle="Gambaran aktivitas publik dalam SIKAP."
+                        subtitle="Gambaran aktivitas publik dalam SIKAP berdasarkan data database."
                     />
 
                     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                         <StatCard
                             icon={Users}
-                            title="Total Partisipasi"
-                            value="2.540"
-                            description="Warga berpartisipasi"
+                            title="Total Interaksi"
+                            value={formatNumber(totalInteractions)}
+                            description="Tanda tangan, suara, dan RSVP"
                             color="blue"
                         />
 
                         <StatCard
                             icon={FileText}
                             title="Petisi Aktif"
-                            value="12"
-                            description="Petisi sedang berjalan"
+                            value={formatNumber(activePetitions.length)}
+                            description="Petisi dalam pengumpulan"
                             color="orange"
                         />
 
                         <StatCard
                             icon={BarChart3}
-                            title="Polling Aktif"
-                            value="5"
-                            description="Polling terbuka"
+                            title="Polling Berjalan"
+                            value={formatNumber(activePolls.length)}
+                            description="Polling yang sedang berjalan"
                             color="green"
                         />
 
                         <StatCard
                             icon={CalendarDays}
                             title="Kegiatan Publik"
-                            value="8"
-                            description="Agenda tersedia"
+                            value={formatNumber(availableActions.length)}
+                            description="Agenda belum selesai"
                             color="purple"
                         />
                     </div>
                 </section>
 
-                {/* BAROMETER KEPUASAN */}
+                {/* BAROMETER */}
                 <section>
                     <SectionHeading
                         title="Barometer Kepuasan Publik"
-                        subtitle="Pantau tingkat kepuasan masyarakat terhadap pelayanan publik."
+                        subtitle="Pantau hasil penilaian masyarakat terhadap pelayanan publik."
                     />
 
                     <div className="grid gap-5 xl:grid-cols-3">
-
-                        {/* GRAFIK */}
                         <div className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-2">
-                            <div className="flex flex-wrap items-start justify-between gap-3">
-                                <div>
-                                    <h3 className="font-bold text-slate-800">
-                                        Tingkat Kepuasan Masyarakat
-                                    </h3>
-                                    <p className="mt-1 text-xs text-slate-500">
-                                        Tren kepuasan selama 6 bulan terakhir
+                            <h3 className="font-bold text-slate-800">
+                                Hasil Polling Kepuasan Bulanan
+                            </h3>
+
+                            <p className="mt-1 text-xs text-slate-500">
+                                Hasil suara pada polling bulanan yang tersedia.
+                            </p>
+
+                            {monthlyPoll ? (
+                                <>
+                                    <h4 className="mt-5 text-sm font-semibold text-slate-700">
+                                        {monthlyPoll.pertanyaan}
+                                    </h4>
+
+                                    <div className="mt-5 space-y-4">
+                                        {monthlyPoll.opsi?.map((option) => {
+                                            const result = pollResults.find(
+                                                (item) => item.pilihan === option
+                                            );
+
+                                            const count = Number(result?.total || 0);
+                                            const percentage =
+                                                totalMonthlyVotes > 0
+                                                    ? (count / totalMonthlyVotes) * 100
+                                                    : 0;
+
+                                            return (
+                                                <div key={option}>
+                                                    <div className="mb-2 flex justify-between gap-3 text-sm">
+                                                        <span className="font-medium text-slate-700">
+                                                            {option}
+                                                        </span>
+                                                        <span className="font-bold text-slate-800">
+                                                            {percentage.toFixed(1)}%
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                                                        <div
+                                                            className="h-full rounded-full bg-blue-600"
+                                                            style={{
+                                                                width: `${percentage}%`,
+                                                            }}
+                                                        />
+                                                    </div>
+
+                                                    <p className="mt-1 text-xs text-slate-500">
+                                                        {formatNumber(count)} suara
+                                                    </p>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+
+                                    <p className="mt-5 text-xs text-slate-500">
+                                        Total suara: {formatNumber(totalMonthlyVotes)}
                                     </p>
+                                </>
+                            ) : (
+                                <div className="mt-6">
+                                    <EmptyState message="Belum ada polling kepuasan bulanan di database." />
                                 </div>
-
-                                <span className="rounded-lg bg-emerald-50 px-3 py-1.5 text-sm font-bold text-emerald-700">
-                                    82% Puas
-                                </span>
-                            </div>
-
-                            <div className="mt-6 h-64 w-full">
-                                <ResponsiveContainer width="100%" height="100%">
-                                    <LineChart
-                                        data={satisfactionData}
-                                        margin={{
-                                            top: 10,
-                                            right: 10,
-                                            left: -20,
-                                            bottom: 0,
-                                        }}
-                                    >
-                                        <CartesianGrid
-                                            strokeDasharray="3 3"
-                                            vertical={false}
-                                            stroke="#E2E8F0"
-                                        />
-
-                                        <XAxis
-                                            dataKey="month"
-                                            axisLine={false}
-                                            tickLine={false}
-                                            tick={{ fill: '#64748B', fontSize: 12 }}
-                                        />
-
-                                        <YAxis
-                                            domain={[0, 100]}
-                                            axisLine={false}
-                                            tickLine={false}
-                                            tick={{ fill: '#64748B', fontSize: 12 }}
-                                            tickFormatter={(value) => `${value}%`}
-                                        />
-
-                                        <Tooltip
-                                            formatter={(value) => [
-                                                `${value}%`,
-                                                'Kepuasan',
-                                            ]}
-                                        />
-
-                                        <Line
-                                            type="monotone"
-                                            dataKey="satisfaction"
-                                            stroke="#2563EB"
-                                            strokeWidth={3}
-                                            dot={{
-                                                r: 4,
-                                                fill: '#2563EB',
-                                                strokeWidth: 2,
-                                                stroke: '#FFFFFF',
-                                            }}
-                                            activeDot={{ r: 6 }}
-                                        />
-                                    </LineChart>
-                                </ResponsiveContainer>
-                            </div>
+                            )}
                         </div>
 
-                        {/* SEKTOR PENGADUAN */}
                         <div className="rounded-2xl border border-slate-200 bg-white p-5">
                             <h3 className="font-bold text-slate-800">
                                 Top 3 Sektor Pengaduan
                             </h3>
 
                             <p className="mt-1 text-xs text-slate-500">
-                                Sektor yang paling banyak disoroti.
+                                Ringkasan sektor keluhan masyarakat.
                             </p>
 
-                            <div className="mt-6 space-y-5">
-                                {complaintSectors.map((sector, index) => (
-                                    <div key={sector.name}>
-                                        <div className="mb-2 flex items-center justify-between gap-2">
-                                            <span className="text-sm font-medium text-slate-700">
-                                                {index + 1}. {sector.name}
-                                            </span>
-
-                                            <span className="text-sm font-bold text-slate-800">
-                                                {sector.percentage}%
-                                            </span>
-                                        </div>
-
-                                        <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-                                            <div
-                                                className={`h-full rounded-full ${sector.color}`}
-                                                style={{
-                                                    width: `${sector.percentage}%`,
-                                                }}
-                                            />
-                                        </div>
-                                    </div>
-                                ))}
+                            <div className="mt-6">
+                                <EmptyState message="Statistik sektor pengaduan akan ditampilkan setelah endpoint agregasi tersedia." />
                             </div>
-
-                            <p className="mt-6 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">
-                                Data merupakan contoh statistik untuk tampilan
-                                awal SIKAP.
-                            </p>
                         </div>
                     </div>
 
-                    {/* VOTING KEPUASAN */}
+                    {/* VOTING */}
                     <div className="mt-5 rounded-2xl border border-blue-100 bg-blue-50/60 p-5 md:p-6">
                         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                             <div>
@@ -455,44 +623,61 @@ export default function DashboardWarga() {
                                 </h3>
 
                                 <p className="mt-1 text-sm text-slate-500">
-                                    Berikan penilaian Anda untuk periode November 2026.
+                                    Suara Anda akan direkam pada polling bulanan.
                                 </p>
                             </div>
 
                             {selectedVote ? (
                                 <div className="rounded-xl bg-emerald-100 px-4 py-3 text-sm font-semibold text-emerald-800">
-                                    <CheckCircle2
-                                        size={17}
-                                        className="mr-2 inline"
-                                    />
+                                    <CheckCircle2 size={17} className="mr-2 inline" />
                                     Terima kasih atas penilaian Anda!
                                 </div>
-                            ) : (
+                            ) : monthlyPoll?.opsi?.length ? (
                                 <div className="flex flex-wrap gap-2">
-                                    <VoteButton
-                                        icon={ThumbsUp}
-                                        label="Puas"
-                                        onClick={() => setSelectedVote('Puas')}
-                                    />
+                                    {monthlyPoll.opsi.map((option) => {
+                                        const normalized = option.toLowerCase();
 
-                                    <VoteButton
-                                        icon={Minus}
-                                        label="Cukup"
-                                        onClick={() => setSelectedVote('Cukup')}
-                                    />
+                                        let Icon = Minus;
 
-                                    <VoteButton
-                                        icon={ThumbsDown}
-                                        label="Tidak Puas"
-                                        onClick={() => setSelectedVote('Tidak Puas')}
-                                    />
+                                        if (
+                                            normalized.includes('puas') &&
+                                            !normalized.includes('tidak')
+                                        ) {
+                                            Icon = ThumbsUp;
+                                        } else if (
+                                            normalized.includes('tidak') ||
+                                            normalized.includes('kurang')
+                                        ) {
+                                            Icon = ThumbsDown;
+                                        }
+
+                                        return (
+                                            <VoteButton
+                                                key={option}
+                                                icon={Icon}
+                                                label={option}
+                                                disabled={voteLoading}
+                                                onClick={() => handleVote(option)}
+                                            />
+                                        );
+                                    })}
                                 </div>
+                            ) : (
+                                <span className="text-sm text-slate-500">
+                                    Polling belum tersedia.
+                                </span>
                             )}
                         </div>
+
+                        {voteLoading && (
+                            <p className="mt-3 text-xs text-blue-700">
+                                Mengirim penilaian...
+                            </p>
+                        )}
                     </div>
                 </section>
 
-                {/* TRANSPARANSI PETISI DAN POLLING */}
+                {/* PETISI DAN POLLING */}
                 <section>
                     <SectionHeading
                         title="Transparansi Partisipasi"
@@ -500,7 +685,6 @@ export default function DashboardWarga() {
                     />
 
                     <div className="grid gap-5 xl:grid-cols-2">
-
                         {/* PETISI */}
                         <div className="rounded-2xl border border-slate-200 bg-white p-5">
                             <div className="flex items-center justify-between gap-3">
@@ -522,7 +706,7 @@ export default function DashboardWarga() {
                                         Total Petisi
                                     </p>
                                     <p className="mt-1 text-2xl font-bold text-blue-900">
-                                        {totalPetitions}
+                                        {formatNumber(petitions.length)}
                                     </p>
                                 </div>
 
@@ -531,51 +715,68 @@ export default function DashboardWarga() {
                                         Total Dukungan
                                     </p>
                                     <p className="mt-1 text-2xl font-bold text-orange-900">
-                                        {totalSignatures.toLocaleString('id-ID')}
+                                        {formatNumber(totalSignatures)}
                                     </p>
                                 </div>
                             </div>
 
-                            <div className="space-y-5">
-                                {petitions.map((petition) => {
-                                    const progress = Math.min(
-                                        (petition.signatures / petition.target) * 100,
-                                        100
-                                    );
+                            {loading ? (
+                                <LoadingCard />
+                            ) : firstThreePetitions.length > 0 ? (
+                                <div className="space-y-5">
+                                    {firstThreePetitions.map((petition) => {
+                                        const signatures = Number(
+                                            petition.tanda_tangan_count || 0
+                                        );
 
-                                    return (
-                                        <div key={petition.title}>
-                                            <div className="flex flex-wrap items-start justify-between gap-2">
-                                                <p className="text-sm font-semibold text-slate-800">
-                                                    {petition.title}
-                                                </p>
+                                        const target = Number(
+                                            petition.target_tanda_tangan || 0
+                                        );
 
-                                                <span
-                                                    className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${petition.color}`}
-                                                >
-                                                    {petition.status}
-                                                </span>
+                                        const progress = target > 0
+                                            ? Math.min((signatures / target) * 100, 100)
+                                            : 0;
+
+                                        const status = getPetitionStatus(
+                                            petition.status
+                                        );
+
+                                        return (
+                                            <div key={petition.id}>
+                                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                                    <p className="text-sm font-semibold text-slate-800">
+                                                        {petition.judul}
+                                                    </p>
+
+                                                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${status.color}`}>
+                                                        {status.label}
+                                                    </span>
+                                                </div>
+
+                                                <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
+                                                    <div
+                                                        className="h-full rounded-full bg-blue-600"
+                                                        style={{
+                                                            width: `${progress}%`,
+                                                        }}
+                                                    />
+                                                </div>
+
+                                                <div className="mt-2 flex justify-between text-xs text-slate-500">
+                                                    <span>
+                                                        {formatNumber(signatures)} dukungan
+                                                    </span>
+                                                    <span>
+                                                        Target {formatNumber(target)}
+                                                    </span>
+                                                </div>
                                             </div>
-
-                                            <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
-                                                <div
-                                                    className="h-full rounded-full bg-blue-600"
-                                                    style={{ width: `${progress}%` }}
-                                                />
-                                            </div>
-
-                                            <div className="mt-2 flex justify-between text-xs text-slate-500">
-                                                <span>
-                                                    {petition.signatures.toLocaleString('id-ID')} dukungan
-                                                </span>
-                                                <span>
-                                                    Target {petition.target.toLocaleString('id-ID')}
-                                                </span>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <EmptyState message="Belum ada petisi yang tersedia." />
+                            )}
 
                             <Link
                                 to="/informasi"
@@ -601,36 +802,41 @@ export default function DashboardWarga() {
                                 <BarChart3 className="text-orange-500" size={22} />
                             </div>
 
-                            <div className="mt-6 space-y-6">
-                                {polls.map((poll) => (
-                                    <div key={poll.title}>
-                                        <p className="text-sm font-semibold leading-relaxed text-slate-800">
-                                            {poll.title}
-                                        </p>
+                            {loading ? (
+                                <LoadingCard />
+                            ) : firstTwoPolls.length > 0 ? (
+                                <div className="mt-6 space-y-6">
+                                    {firstTwoPolls.map((poll) => {
+                                        const status = getPollingStatus(
+                                            poll.status_tindak_lanjut
+                                        );
 
-                                        <div className="mt-3 flex items-center justify-between gap-2">
-                                            <span
-                                                className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${poll.color}`}
-                                            >
-                                                {poll.result}
-                                            </span>
+                                        const total = Number(poll.suara_count || 0);
 
-                                            <span className="text-sm font-bold text-slate-700">
-                                                {poll.percentage}% suara
-                                            </span>
-                                        </div>
+                                        return (
+                                            <div key={poll.id}>
+                                                <p className="text-sm font-semibold leading-relaxed text-slate-800">
+                                                    {poll.pertanyaan}
+                                                </p>
 
-                                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
-                                            <div
-                                                className="h-full rounded-full bg-orange-500"
-                                                style={{
-                                                    width: `${poll.percentage}%`,
-                                                }}
-                                            />
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
+                                                <div className="mt-3 flex items-center justify-between gap-2">
+                                                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${status.color}`}>
+                                                        {status.label}
+                                                    </span>
+
+                                                    <span className="text-sm font-bold text-slate-700">
+                                                        {formatNumber(total)} suara
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <div className="mt-6">
+                                    <EmptyState message="Belum ada polling yang tersedia." />
+                                </div>
+                            )}
 
                             <Link
                                 to="/informasi"
@@ -660,62 +866,66 @@ export default function DashboardWarga() {
                         </Link>
                     </div>
 
-                    <div className="grid gap-4 md:grid-cols-2">
-                        {actions.map((action) => (
-                            <div
-                                key={action.title}
-                                className="rounded-2xl border border-slate-200 bg-white p-5"
-                            >
-                                <div className="flex items-start justify-between gap-3">
-                                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
-                                        <Megaphone size={21} />
-                                    </div>
+                    {loading ? (
+                        <LoadingCard />
+                    ) : firstTwoActions.length > 0 ? (
+                        <div className="grid gap-4 md:grid-cols-2">
+                            {firstTwoActions.map((action) => {
+                                const status = getActionStatus(action.status);
 
-                                    <span
-                                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                                            action.status === 'Berlangsung'
-                                                ? 'bg-emerald-50 text-emerald-700'
-                                                : 'bg-orange-50 text-orange-700'
-                                        }`}
+                                return (
+                                    <div
+                                        key={action.id}
+                                        className="rounded-2xl border border-slate-200 bg-white p-5"
                                     >
-                                        {action.status}
-                                    </span>
-                                </div>
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
+                                                <Megaphone size={21} />
+                                            </div>
 
-                                <h3 className="mt-4 font-bold text-slate-800">
-                                    {action.title}
-                                </h3>
+                                            <span className={`rounded-full px-3 py-1 text-xs font-semibold ${status.color}`}>
+                                                {status.label}
+                                            </span>
+                                        </div>
 
-                                <div className="mt-4 space-y-2 text-xs text-slate-500">
-                                    <p className="flex items-center gap-2">
-                                        <MapPin size={15} />
-                                        {action.location}
-                                    </p>
+                                        <h3 className="mt-4 font-bold text-slate-800">
+                                            {action.judul}
+                                        </h3>
 
-                                    <p className="flex items-center gap-2">
-                                        <Clock3 size={15} />
-                                        {action.time}
-                                    </p>
+                                        <div className="mt-4 space-y-2 text-xs text-slate-500">
+                                            <p className="flex items-center gap-2">
+                                                <MapPin size={15} />
+                                                {action.titik_kumpul}
+                                            </p>
 
-                                    <p className="flex items-center gap-2">
-                                        <Users size={15} />
-                                        Estimasi {action.participants} peserta
-                                    </p>
-                                </div>
+                                            <p className="flex items-center gap-2">
+                                                <Clock3 size={15} />
+                                                {formatDate(action.waktu_mulai)} · {formatTime(action.waktu_mulai)}
+                                            </p>
 
-                                <Link
-                                    to="/panggung-aksi"
-                                    className="mt-5 flex items-center justify-center gap-2 rounded-xl bg-blue-50 py-2.5 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"
-                                >
-                                    Lihat Kegiatan
-                                    <ArrowUpRight size={16} />
-                                </Link>
-                            </div>
-                        ))}
-                    </div>
+                                            <p className="flex items-center gap-2">
+                                                <Users size={15} />
+                                                {formatNumber(action.rsvp_count)} peserta RSVP
+                                            </p>
+                                        </div>
+
+                                        <Link
+                                            to="/panggung-aksi"
+                                            className="mt-5 flex items-center justify-center gap-2 rounded-xl bg-blue-50 py-2.5 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"
+                                        >
+                                            Lihat Kegiatan
+                                            <ArrowUpRight size={16} />
+                                        </Link>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    ) : (
+                        <EmptyState message="Belum ada agenda aksi publik." />
+                    )}
                 </section>
 
-                {/* LAYANAN SIKAP */}
+                {/* LAYANAN */}
                 <section>
                     <SectionHeading
                         title="Layanan SIKAP"
@@ -775,7 +985,6 @@ export default function DashboardWarga() {
     );
 }
 
-// KOMPONEN JUDUL SECTION
 function SectionHeading({ title, subtitle }) {
     return (
         <div className="mb-5">
@@ -789,7 +998,6 @@ function SectionHeading({ title, subtitle }) {
     );
 }
 
-// KOMPONEN STATISTIK
 function StatCard({ icon: Icon, title, value, description, color }) {
     const colors = {
         blue: 'bg-blue-50 text-blue-700',
@@ -808,9 +1016,7 @@ function StatCard({ icon: Icon, title, value, description, color }) {
                 <TrendingUp size={17} className="text-emerald-500" />
             </div>
 
-            <p className="mt-5 text-sm text-slate-500">
-                {title}
-            </p>
+            <p className="mt-5 text-sm text-slate-500">{title}</p>
 
             <p className="mt-1 text-2xl font-bold text-slate-800">
                 {value}
@@ -823,15 +1029,32 @@ function StatCard({ icon: Icon, title, value, description, color }) {
     );
 }
 
-// KOMPONEN TOMBOL VOTING
-function VoteButton({ icon: Icon, label, onClick }) {
+function VoteButton({ icon: Icon, label, onClick, disabled }) {
     return (
         <button
             onClick={onClick}
-            className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-800 transition hover:border-blue-500 hover:bg-blue-100"
+            disabled={disabled}
+            className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-800 transition hover:border-blue-500 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
         >
             <Icon size={17} />
             {label}
         </button>
+    );
+}
+
+function LoadingCard() {
+    return (
+        <div className="flex min-h-28 items-center justify-center rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500">
+            <RefreshCw size={17} className="mr-2 animate-spin" />
+            Mengambil data dari server...
+        </div>
+    );
+}
+
+function EmptyState({ message }) {
+    return (
+        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
+            {message}
+        </div>
     );
 }

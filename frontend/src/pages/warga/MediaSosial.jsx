@@ -1,8 +1,8 @@
 
-import React, { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    MessageSquareText,
-    ThumbsUp,
+    MessageCircle,
+    Heart,
     Send,
     TrendingUp,
     Clock3,
@@ -10,181 +10,228 @@ import {
     X,
     Flag,
     ShieldCheck,
-    Eye,
-    EyeOff,
     Search,
-    Users,
-    Megaphone,
+    ImagePlus,
+    MapPin,
+    MoreHorizontal,
+    LoaderCircle,
 } from 'lucide-react';
 
-import { useAuth } from '../../context/AuthContext';
+import api from '../../api/axios';
 import DashboardLayout from '../../layouts/DashboardLayout';
 
-// Data statis postingan
-const initialPosts = [
-    {
-        id: 1,
-        nama: 'Andi Pratama',
-        inisial: 'AP',
-        anonim: false,
-        lokasi: 'Depok, Jawa Barat',
-        waktu: '15 menit yang lalu',
-        kategori: 'Pendidikan',
-        isi: 'Mohon adanya evaluasi fasilitas ruang kelas di beberapa kampus. Masih banyak ruang kelas yang memiliki proyektor rusak dan pendingin ruangan yang tidak berfungsi.',
-        upvotes: 24,
-        comments: [
-            {
-                id: 1,
-                nama: 'Siti Rahma',
-                isi: 'Setuju, fasilitas belajar memang perlu diperhatikan.',
-                waktu: '10 menit yang lalu',
-            },
-            {
-                id: 2,
-                nama: 'Budi Santoso',
-                isi: 'Semoga segera ada tindak lanjut.',
-                waktu: '5 menit yang lalu',
-            },
-        ],
-    },
-    {
-        id: 2,
-        nama: 'Warga Anonim',
-        inisial: 'AN',
-        anonim: true,
-        lokasi: 'Bogor, Jawa Barat',
-        waktu: '1 jam yang lalu',
-        kategori: 'Fasilitas Umum',
-        isi: 'Lampu penerangan jalan di sekitar permukiman kami sudah beberapa minggu tidak menyala. Kondisi ini cukup membahayakan pengguna jalan pada malam hari.',
-        upvotes: 42,
-        comments: [
-            {
-                id: 1,
-                nama: 'Rizky',
-                isi: 'Lokasinya di daerah mana, ya?',
-                waktu: '30 menit yang lalu',
-            },
-        ],
-    },
-    {
-        id: 3,
-        nama: 'Dewi Lestari',
-        inisial: 'DL',
-        anonim: false,
-        lokasi: 'Jakarta Selatan',
-        waktu: '3 jam yang lalu',
-        kategori: 'Lingkungan',
-        isi: 'Perlu ada perhatian lebih terhadap pengelolaan sampah di lingkungan sekitar. Tempat pembuangan sementara sering penuh dan menyebabkan sampah berserakan.',
-        upvotes: 18,
-        comments: [],
-    },
-    {
-        id: 4,
-        nama: 'Warga Anonim',
-        inisial: 'AN',
-        anonim: true,
-        lokasi: 'Bekasi, Jawa Barat',
-        waktu: 'Kemarin',
-        kategori: 'Ekonomi',
-        isi: 'Semoga program pelatihan keterampilan kerja untuk masyarakat dapat diperluas agar semakin banyak warga yang mendapatkan kesempatan meningkatkan kemampuan.',
-        upvotes: 12,
-        comments: [],
-    },
-];
+const STORAGE_URL = 'http://127.0.0.1:8000/storage/';
 
-const categories = [
-    'Semua',
-    'Pendidikan',
-    'Hukum',
-    'Lingkungan',
-    'Ekonomi',
-    'Fasilitas Umum',
-];
+const getImageUrl = (path) => {
+    if (!path) return null;
+    if (path.startsWith('http')) return path;
+    return `${STORAGE_URL}${path}`;
+};
+
+const getErrorMessage = (error) =>
+    error.response?.data?.message ||
+    'Terjadi kesalahan. Silakan coba lagi.';
+
+const formatDate = (date) => {
+    if (!date) return 'Baru saja';
+
+    const value = new Date(date);
+    if (Number.isNaN(value.getTime())) return 'Baru saja';
+
+    return value.toLocaleString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+};
+
+const getName = (post) => {
+    if (post.anonim) return 'Warga Anonim';
+    return post.penulis?.nama || 'Pengguna SIKAP';
+};
+
+const getInitial = (name) =>
+    name
+        .split(' ')
+        .map((word) => word[0])
+        .join('')
+        .substring(0, 2)
+        .toUpperCase();
 
 export default function MediaSosial() {
-    const { user } = useAuth();
-
-    const [posts, setPosts] = useState(initialPosts);
+    const [posts, setPosts] = useState([]);
     const [activeTab, setActiveTab] = useState('terbaru');
-    const [activeCategory, setActiveCategory] = useState('Semua');
     const [search, setSearch] = useState('');
+
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [submitting, setSubmitting] = useState(false);
 
     const [showForm, setShowForm] = useState(false);
     const [isiPostingan, setIsiPostingan] = useState('');
-    const [kategoriPostingan, setKategoriPostingan] = useState('Pendidikan');
+    const [lokasi, setLokasi] = useState('');
     const [anonim, setAnonim] = useState(false);
+    const [foto, setFoto] = useState(null);
+    const [previewFoto, setPreviewFoto] = useState('');
 
     const [likedPosts, setLikedPosts] = useState([]);
     const [openComments, setOpenComments] = useState([]);
+    const [commentsByPost, setCommentsByPost] = useState({});
     const [commentInputs, setCommentInputs] = useState({});
+    const [replyTo, setReplyTo] = useState(null);
+    const [replyInputs, setReplyInputs] = useState({});
+
+    const [reportPost, setReportPost] = useState(null);
+    const [reportReason, setReportReason] = useState('');
     const [reportedPosts, setReportedPosts] = useState([]);
+    const [message, setMessage] = useState('');
 
-    const namaPengguna = user?.nama || 'Pengguna SIKAP';
+    // Mengambil postingan dari API
+    const loadPosts = useCallback(async () => {
+        setLoading(true);
+        setError('');
 
-    // Filter dan pengurutan postingan
+        try {
+            const response = await api.get('/postingan');
+            const data = response.data?.data || [];
+
+            setPosts(data);
+        } catch (err) {
+            setError(getErrorMessage(err));
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadPosts();
+    }, [loadPosts]);
+
+    // Pencarian dan pengurutan postingan
     const filteredPosts = useMemo(() => {
         let result = [...posts];
 
-        if (activeCategory !== 'Semua') {
-            result = result.filter(
-                (post) => post.kategori === activeCategory
-            );
-        }
-
         if (search.trim()) {
-            result = result.filter((post) =>
-                `${post.isi} ${post.nama} ${post.kategori}`
-                    .toLowerCase()
-                    .includes(search.toLowerCase())
-            );
+            const keyword = search.toLowerCase();
+
+            result = result.filter((post) => {
+                const name = getName(post).toLowerCase();
+                const content = (post.isi || '').toLowerCase();
+                const location = (post.lokasi || '').toLowerCase();
+
+                return (
+                    name.includes(keyword) ||
+                    content.includes(keyword) ||
+                    location.includes(keyword)
+                );
+            });
         }
 
         if (activeTab === 'trending') {
-            result.sort((a, b) => b.upvotes - a.upvotes);
+            result.sort(
+                (a, b) =>
+                    (b.upvotes_count || 0) - (a.upvotes_count || 0)
+            );
         } else {
-            result.sort((a, b) => b.id - a.id);
+            result.sort(
+                (a, b) =>
+                    new Date(b.dibuat_pada || 0) -
+                    new Date(a.dibuat_pada || 0)
+            );
         }
 
         return result;
-    }, [posts, activeCategory, activeTab, search]);
+    }, [posts, activeTab, search]);
+
+    // Mengelola foto postingan
+    const handlePhotoChange = (e) => {
+        const file = e.target.files?.[0];
+
+        if (!file) return;
+
+        if (!file.type.startsWith('image/')) {
+            alert('File harus berupa gambar.');
+            e.target.value = '';
+            return;
+        }
+
+        if (file.size > 2 * 1024 * 1024) {
+            alert('Ukuran foto maksimal 2 MB.');
+            e.target.value = '';
+            return;
+        }
+
+        if (previewFoto) {
+            URL.revokeObjectURL(previewFoto);
+        }
+
+        setFoto(file);
+        setPreviewFoto(URL.createObjectURL(file));
+    };
+
+    // Mereset form postingan
+    const resetForm = () => {
+        setIsiPostingan('');
+        setLokasi('');
+        setAnonim(false);
+        setFoto(null);
+
+        if (previewFoto) {
+            URL.revokeObjectURL(previewFoto);
+        }
+
+        setPreviewFoto('');
+        setShowForm(false);
+    };
 
     // Membuat postingan baru
-    const handleCreatePost = (e) => {
+    const handleCreatePost = async (e) => {
         e.preventDefault();
 
         if (!isiPostingan.trim()) return;
 
-        const newPost = {
-            id: Date.now(),
-            nama: anonim ? 'Warga Anonim' : namaPengguna,
-            inisial: anonim
-                ? 'AN'
-                : namaPengguna
-                    .split(' ')
-                    .map((word) => word[0])
-                    .join('')
-                    .substring(0, 2)
-                    .toUpperCase(),
-            anonim,
-            lokasi: 'Lokasi tidak ditampilkan',
-            waktu: 'Baru saja',
-            kategori: kategoriPostingan,
-            isi: isiPostingan.trim(),
-            upvotes: 0,
-            comments: [],
-        };
+        setSubmitting(true);
 
-        setPosts((prev) => [newPost, ...prev]);
-        setIsiPostingan('');
-        setAnonim(false);
-        setKategoriPostingan('Pendidikan');
-        setShowForm(false);
-        setActiveTab('terbaru');
-        setActiveCategory('Semua');
+        try {
+            const formData = new FormData();
+
+            formData.append('jenis', 'aspirasi');
+            formData.append('isi', isiPostingan.trim());
+            formData.append('anonim', anonim ? '1' : '0');
+
+            if (lokasi.trim()) {
+                formData.append('lokasi', lokasi.trim());
+            }
+
+            if (foto) {
+                formData.append('foto', foto);
+            }
+
+            await api.post('/postingan', formData, {
+                headers: {
+                    'Content-Type': 'multipart/form-data',
+                },
+            });
+
+            resetForm();
+            setActiveTab('terbaru');
+            setSearch('');
+
+            await loadPosts();
+
+            setMessage('Aspirasi berhasil dipublikasikan.');
+            setTimeout(() => setMessage(''), 3000);
+        } catch (err) {
+            alert(getErrorMessage(err));
+        } finally {
+            setSubmitting(false);
+        }
     };
 
-    // Upvote postingan
-    const handleUpvote = (postId) => {
+    // Memberikan atau membatalkan upvote
+    const handleLike = async (postId) => {
         const alreadyLiked = likedPosts.includes(postId);
 
         setLikedPosts((prev) =>
@@ -197,59 +244,226 @@ export default function MediaSosial() {
             prev.map((post) =>
                 post.id === postId
                     ? {
-                        ...post,
-                        upvotes: post.upvotes + (alreadyLiked ? -1 : 1),
-                    }
+                          ...post,
+                          upvotes_count: Math.max(
+                              0,
+                              (post.upvotes_count || 0) +
+                                  (alreadyLiked ? -1 : 1)
+                          ),
+                      }
                     : post
             )
         );
+
+        try {
+            await api.post(`/postingan/${postId}/upvote`);
+        } catch (err) {
+            setLikedPosts((prev) =>
+                alreadyLiked
+                    ? [...prev, postId]
+                    : prev.filter((id) => id !== postId)
+            );
+
+            setPosts((prev) =>
+                prev.map((post) =>
+                    post.id === postId
+                        ? {
+                              ...post,
+                              upvotes_count: Math.max(
+                                  0,
+                                  (post.upvotes_count || 0) +
+                                      (alreadyLiked ? 1 : -1)
+                              ),
+                          }
+                        : post
+                )
+            );
+
+            alert(getErrorMessage(err));
+        }
+    };
+
+    // Mengambil komentar dan balasan
+    const loadComments = async (postId) => {
+        try {
+            const response = await api.get(`/postingan/${postId}`);
+            const detail = response.data?.data;
+
+            setCommentsByPost((prev) => ({
+                ...prev,
+                [postId]: detail?.komentar || [],
+            }));
+        } catch (err) {
+            alert(getErrorMessage(err));
+        }
     };
 
     // Membuka dan menutup komentar
-    const toggleComments = (postId) => {
-        setOpenComments((prev) =>
-            prev.includes(postId)
-                ? prev.filter((id) => id !== postId)
-                : [...prev, postId]
-        );
+    const toggleComments = async (postId) => {
+        const isOpen = openComments.includes(postId);
+
+        if (isOpen) {
+            setOpenComments((prev) =>
+                prev.filter((id) => id !== postId)
+            );
+            return;
+        }
+
+        setOpenComments((prev) => [...prev, postId]);
+        await loadComments(postId);
     };
 
-    // Menambahkan komentar
-    const handleComment = (postId) => {
-        const isi = commentInputs[postId]?.trim();
+    // Mengirim komentar atau balasan
+    const handleComment = async (postId, parentId = null) => {
+        const isi = parentId
+            ? replyInputs[parentId]?.trim()
+            : commentInputs[postId]?.trim();
 
         if (!isi) return;
 
-        const newComment = {
-            id: Date.now(),
-            nama: namaPengguna,
-            isi,
-            waktu: 'Baru saja',
-        };
+        try {
+            await api.post(`/postingan/${postId}/komentar`, {
+                isi,
+                induk_id: parentId,
+            });
 
-        setPosts((prev) =>
-            prev.map((post) =>
-                post.id === postId
-                    ? {
-                        ...post,
-                        comments: [...post.comments, newComment],
-                    }
-                    : post
-            )
-        );
+            if (parentId) {
+                setReplyInputs((prev) => ({
+                    ...prev,
+                    [parentId]: '',
+                }));
 
-        setCommentInputs((prev) => ({
-            ...prev,
-            [postId]: '',
-        }));
+                setReplyTo(null);
+            } else {
+                setCommentInputs((prev) => ({
+                    ...prev,
+                    [postId]: '',
+                }));
+            }
+
+            await loadComments(postId);
+
+            setPosts((prev) =>
+                prev.map((post) =>
+                    post.id === postId
+                        ? {
+                              ...post,
+                              komentar_count:
+                                  (post.komentar_count || 0) + 1,
+                          }
+                        : post
+                )
+            );
+        } catch (err) {
+            alert(getErrorMessage(err));
+        }
     };
 
-    // Simulasi laporan postingan
-    const handleReport = (postId) => {
-        if (reportedPosts.includes(postId)) return;
+    // Mengirim laporan postingan
+    const handleReport = async () => {
+        if (!reportPost || !reportReason.trim()) return;
 
-        setReportedPosts((prev) => [...prev, postId]);
-        alert('Laporan berhasil dicatat (simulasi).');
+        try {
+            await api.post('/laporan', {
+                postingan_id: reportPost,
+                alasan: reportReason.trim(),
+            });
+
+            setReportedPosts((prev) => [...prev, reportPost]);
+            setReportPost(null);
+            setReportReason('');
+
+            setMessage('Laporan berhasil dikirim kepada admin.');
+            setTimeout(() => setMessage(''), 3000);
+        } catch (err) {
+            alert(getErrorMessage(err));
+        }
+    };
+
+    // Tampilan komentar dan balasan
+    const renderComment = (comment, postId, isReply = false) => {
+        const name = comment.anonim
+            ? 'Warga Anonim'
+            : comment.penulis?.nama || 'Pengguna SIKAP';
+
+        return (
+            <div
+                key={comment.id}
+                className={
+                    isReply
+                        ? 'ml-8 border-l-2 border-slate-200 pl-3'
+                        : ''
+                }
+            >
+                <div className="flex gap-3">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-[#173F75]">
+                        {getInitial(name)}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                        <div className="rounded-2xl bg-slate-50 px-4 py-3">
+                            <p className="text-xs font-bold text-slate-800">
+                                {name}
+                            </p>
+
+                            <p className="mt-1 whitespace-pre-line text-sm text-slate-600">
+                                {comment.isi}
+                            </p>
+                        </div>
+
+                        <div className="mt-1 flex items-center gap-4 px-2">
+                            <span className="text-[10px] text-slate-400">
+                                {formatDate(comment.dibuat_pada)}
+                            </span>
+
+                            {!isReply && (
+                                <button
+                                    onClick={() =>
+                                        setReplyTo(
+                                            replyTo === comment.id
+                                                ? null
+                                                : comment.id
+                                        )
+                                    }
+                                    className="text-xs font-semibold text-slate-500 hover:text-[#173F75]"
+                                >
+                                    Balas
+                                </button>
+                            )}
+                        </div>
+
+                        {replyTo === comment.id && (
+                            <div className="mt-2 flex gap-2">
+                                <input
+                                    value={replyInputs[comment.id] || ''}
+                                    onChange={(e) =>
+                                        setReplyInputs((prev) => ({
+                                            ...prev,
+                                            [comment.id]: e.target.value,
+                                        }))
+                                    }
+                                    placeholder="Tulis balasan..."
+                                    className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-blue-500"
+                                />
+
+                                <button
+                                    onClick={() =>
+                                        handleComment(postId, comment.id)
+                                    }
+                                    className="rounded-xl bg-[#173F75] px-3 text-white"
+                                >
+                                    <Send size={14} />
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                {(comment.sub_komentar || []).map((reply) =>
+                    renderComment(reply, postId, true)
+                )}
+            </div>
+        );
     };
 
     return (
@@ -259,87 +473,50 @@ export default function MediaSosial() {
         >
             <div className="space-y-6">
 
-                {/* Header halaman */}
-                <section className="overflow-hidden rounded-2xl bg-[#173F75] p-6 text-white md:p-8">
-                    <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
-                        <div className="max-w-xl">
-                            <div className="mb-3 flex items-center gap-2 text-blue-200">
-                                <Megaphone size={18} />
-                                <span className="text-sm font-medium">
-                                    Suara Masyarakat
-                                </span>
-                            </div>
+                {/* Header Feed */}
+                <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                    <div>
+                        <h2 className="text-xl font-bold text-slate-800">
+                            Feed Masyarakat
+                        </h2>
 
-                            <h2 className="text-2xl font-bold md:text-3xl">
-                                Sampaikan Aspirasi, Bawa Perubahan
-                            </h2>
-
-                            <p className="mt-3 text-sm leading-relaxed text-blue-100 md:text-base">
-                                Bagikan keresahan, ide, dan masukan untuk
-                                membangun lingkungan yang lebih baik.
-                                Setiap suara memiliki arti.
-                            </p>
-
-                            <button
-                                onClick={() => setShowForm(true)}
-                                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-[#173F75] transition hover:bg-blue-50"
-                            >
-                                <Plus size={18} />
-                                Buat Aspirasi
-                            </button>
-                        </div>
-
-                        <div className="hidden h-36 w-36 shrink-0 items-center justify-center rounded-full bg-white/10 md:flex">
-                            <MessageSquareText size={76} strokeWidth={1.3} />
-                        </div>
+                        <p className="mt-1 text-sm text-slate-500">
+                            Temukan aspirasi dan diskusi terbaru dari masyarakat.
+                        </p>
                     </div>
+
+                    <button
+                        onClick={() => setShowForm(true)}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#173F75] px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-900"
+                    >
+                        <Plus size={18} />
+                        Buat Postingan
+                    </button>
                 </section>
 
-                {/* Ringkasan komunitas */}
-                <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                    <SummaryCard
-                        icon={Users}
-                        label="Total Aspirasi"
-                        value={posts.length + 128}
-                        description="Aspirasi masyarakat"
-                    />
+                {/* Notifikasi */}
+                {message && (
+                    <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+                        {message}
+                    </div>
+                )}
 
-                    <SummaryCard
-                        icon={ThumbsUp}
-                        label="Total Dukungan"
-                        value={posts.reduce(
-                            (total, post) => total + post.upvotes,
-                            0
-                        ) + 856}
-                        description="Upvote dari masyarakat"
-                    />
-
-                    <SummaryCard
-                        icon={MessageSquareText}
-                        label="Total Diskusi"
-                        value={posts.reduce(
-                            (total, post) => total + post.comments.length,
-                            0
-                        ) + 342}
-                        description="Komentar masyarakat"
-                    />
-                </section>
-
-                {/* Form postingan */}
+                {/* Form Postingan */}
                 {showForm && (
-                    <section className="rounded-2xl border border-blue-100 bg-white p-5 shadow-sm md:p-6">
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
                         <div className="mb-5 flex items-center justify-between">
                             <div>
                                 <h3 className="text-lg font-bold text-slate-800">
-                                    Buat Aspirasi Baru
+                                    Buat Postingan
                                 </h3>
+
                                 <p className="mt-1 text-sm text-slate-500">
-                                    Sampaikan pendapat secara santun dan jelas.
+                                    Bagikan aspirasi atau dokumentasi kegiatan.
                                 </p>
                             </div>
 
                             <button
-                                onClick={() => setShowForm(false)}
+                                onClick={resetForm}
                                 className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
                             >
                                 <X size={20} />
@@ -347,81 +524,135 @@ export default function MediaSosial() {
                         </div>
 
                         <form onSubmit={handleCreatePost}>
-                            <label className="mb-2 block text-sm font-semibold text-slate-700">
-                                Kategori Aspirasi
-                            </label>
-
-                            <select
-                                value={kategoriPostingan}
-                                onChange={(e) =>
-                                    setKategoriPostingan(e.target.value)
-                                }
-                                className="mb-4 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500"
-                            >
-                                {categories
-                                    .filter((item) => item !== 'Semua')
-                                    .map((category) => (
-                                        <option key={category} value={category}>
-                                            {category}
-                                        </option>
-                                    ))}
-                            </select>
-
-                            <label className="mb-2 block text-sm font-semibold text-slate-700">
-                                Isi Aspirasi
-                            </label>
-
                             <textarea
                                 value={isiPostingan}
                                 onChange={(e) =>
                                     setIsiPostingan(e.target.value)
                                 }
                                 rows={5}
-                                maxLength={1000}
-                                placeholder="Ceritakan permasalahan atau masukan yang ingin kamu sampaikan..."
-                                className="w-full resize-none rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                                maxLength={5000}
+                                required
+                                placeholder="Apa yang ingin kamu sampaikan?"
+                                className="w-full resize-none rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
                             />
 
-                            <div className="mt-2 flex justify-end text-xs text-slate-400">
-                                {isiPostingan.length}/1000 karakter
+                            <div className="mt-2 text-right text-xs text-slate-400">
+                                {isiPostingan.length}/5000 karakter
                             </div>
 
-                            <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl bg-slate-50 p-4">
+                            {/* Lokasi */}
+                            <div className="mt-4">
+                                <label className="mb-2 block text-sm font-semibold text-slate-700">
+                                    Lokasi (opsional)
+                                </label>
+
+                                <div className="relative">
+                                    <MapPin
+                                        size={17}
+                                        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                                    />
+
+                                    <input
+                                        value={lokasi}
+                                        onChange={(e) =>
+                                            setLokasi(e.target.value)
+                                        }
+                                        maxLength={150}
+                                        placeholder="Contoh: Depok, Jawa Barat"
+                                        className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 text-sm outline-none focus:border-blue-500"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Foto */}
+                            <div className="mt-4">
+                                <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-[#173F75]">
+                                    <ImagePlus size={19} />
+                                    Tambahkan foto
+
+                                    <input
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/jpg,image/webp"
+                                        onChange={handlePhotoChange}
+                                        className="hidden"
+                                    />
+                                </label>
+
+                                <p className="mt-1 text-xs text-slate-400">
+                                    JPG, PNG, WEBP. Maksimal 2 MB.
+                                </p>
+                            </div>
+
+                            {previewFoto && (
+                                <div className="relative mt-4 max-w-sm overflow-hidden rounded-xl border border-slate-200">
+                                    <img
+                                        src={previewFoto}
+                                        alt="Preview postingan"
+                                        className="max-h-80 w-full object-cover"
+                                    />
+
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            URL.revokeObjectURL(previewFoto);
+                                            setPreviewFoto('');
+                                            setFoto(null);
+                                        }}
+                                        className="absolute right-2 top-2 rounded-full bg-black/60 p-2 text-white"
+                                    >
+                                        <X size={16} />
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* Mode Anonim */}
+                            <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-xl bg-slate-50 p-4">
                                 <input
                                     type="checkbox"
                                     checked={anonim}
-                                    onChange={(e) => setAnonim(e.target.checked)}
+                                    onChange={(e) =>
+                                        setAnonim(e.target.checked)
+                                    }
                                     className="mt-1 h-4 w-4 accent-blue-700"
                                 />
 
                                 <div>
-                                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                                        <EyeOff size={16} />
-                                        Tampilkan sebagai anonim
-                                    </div>
-                                    <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                                        Nama kamu tidak akan ditampilkan pada
-                                        postingan. Identitas akun tetap
-                                        digunakan oleh sistem.
+                                    <p className="text-sm font-semibold text-slate-700">
+                                        Publikasikan secara anonim
+                                    </p>
+
+                                    <p className="mt-1 text-xs text-slate-500">
+                                        Nama akun tidak ditampilkan kepada pengguna lain.
                                     </p>
                                 </div>
                             </label>
 
+                            {/* Tombol Form */}
                             <div className="mt-5 flex justify-end gap-3">
                                 <button
                                     type="button"
-                                    onClick={() => setShowForm(false)}
-                                    className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                                    onClick={resetForm}
+                                    className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600"
                                 >
                                     Batal
                                 </button>
 
                                 <button
                                     type="submit"
-                                    disabled={!isiPostingan.trim()}
-                                    className="inline-flex items-center gap-2 rounded-xl bg-[#173F75] px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-50"
+                                    disabled={
+                                        submitting || !isiPostingan.trim()
+                                    }
+                                    className="inline-flex items-center gap-2 rounded-xl bg-[#173F75] px-5 py-3 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-50"
                                 >
-                                    <Send size={16} />
+                                    {submitting ? (
+                                        <LoaderCircle
+                                            size={17}
+                                            className="animate-spin"
+                                        />
+                                    ) : (
+                                        <Send size={17} />
+                                    )}
+
                                     Publikasikan
                                 </button>
                             </div>
@@ -429,41 +660,33 @@ export default function MediaSosial() {
                     </section>
                 )}
 
-                {/* Feed aspirasi */}
+                {/* Feed Masyarakat */}
                 <section>
-                    <div className="mb-5 flex flex-col justify-between gap-4 md:flex-row md:items-center">
-                        <div>
-                            <h3 className="text-xl font-bold text-slate-800">
-                                Aspirasi Masyarakat
-                            </h3>
-                            <p className="mt-1 text-sm text-slate-500">
-                                Lihat dan dukung suara masyarakat lainnya.
-                            </p>
-                        </div>
-
+                    {/* Pencarian */}
+                    <div className="mb-5 flex justify-end">
                         <div className="relative w-full md:w-72">
                             <Search
                                 size={18}
                                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
                             />
+
                             <input
-                                type="text"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Cari aspirasi..."
+                                placeholder="Cari postingan..."
                                 className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm outline-none focus:border-blue-500"
                             />
                         </div>
                     </div>
 
-                    {/* Tab terbaru dan trending */}
+                    {/* Tab Feed */}
                     <div className="mb-5 flex gap-2 border-b border-slate-200">
                         <button
                             onClick={() => setActiveTab('terbaru')}
-                            className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${
+                            className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold ${
                                 activeTab === 'terbaru'
                                     ? 'border-[#173F75] text-[#173F75]'
-                                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                                    : 'border-transparent text-slate-500'
                             }`}
                         >
                             <Clock3 size={17} />
@@ -472,10 +695,10 @@ export default function MediaSosial() {
 
                         <button
                             onClick={() => setActiveTab('trending')}
-                            className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${
+                            className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold ${
                                 activeTab === 'trending'
                                     ? 'border-[#173F75] text-[#173F75]'
-                                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                                    : 'border-transparent text-slate-500'
                             }`}
                         >
                             <TrendingUp size={17} />
@@ -483,198 +706,243 @@ export default function MediaSosial() {
                         </button>
                     </div>
 
-                    {/* Filter kategori */}
-                    <div className="mb-5 flex gap-2 overflow-x-auto pb-2">
-                        {categories.map((category) => (
+                    {/* Loading */}
+                    {loading ? (
+                        <div className="flex justify-center rounded-2xl bg-white py-16">
+                            <LoaderCircle
+                                size={32}
+                                className="animate-spin text-[#173F75]"
+                            />
+                        </div>
+                    ) : error ? (
+                        <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
+                            <p className="text-sm text-red-600">
+                                {error}
+                            </p>
+
                             <button
-                                key={category}
-                                onClick={() => setActiveCategory(category)}
-                                className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition ${
-                                    activeCategory === category
-                                        ? 'bg-[#173F75] text-white'
-                                        : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                                }`}
+                                onClick={loadPosts}
+                                className="mt-3 rounded-lg bg-[#173F75] px-4 py-2 text-sm text-white"
                             >
-                                {category}
+                                Coba Lagi
                             </button>
-                        ))}
-                    </div>
+                        </div>
+                    ) : filteredPosts.length === 0 ? (
+                        <div className="rounded-2xl border border-slate-200 bg-white px-5 py-14 text-center">
+                            <MessageCircle
+                                size={42}
+                                className="mx-auto text-slate-300"
+                            />
 
-                    {/* Daftar postingan */}
-                    <div className="space-y-4">
-                        {filteredPosts.length > 0 ? (
-                            filteredPosts.map((post) => (
-                                <article
-                                    key={post.id}
-                                    className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md md:p-6"
-                                >
-                                    {/* Identitas pembuat */}
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div className="flex items-center gap-3">
-                                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-[#173F75]">
-                                                {post.inisial}
-                                            </div>
+                            <h4 className="mt-4 font-bold text-slate-700">
+                                Belum ada postingan
+                            </h4>
 
-                                            <div>
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <h4 className="text-sm font-bold text-slate-800">
-                                                        {post.nama}
-                                                    </h4>
+                            <p className="mt-2 text-sm text-slate-400">
+                                Jadilah orang pertama yang membagikan aspirasi.
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="mx-auto max-w-2xl space-y-5">
+                            {filteredPosts.map((post) => {
+                                const name = getName(post);
+                                const imageUrl = getImageUrl(post.foto);
+                                const isLiked = likedPosts.includes(post.id);
+                                const comments =
+                                    commentsByPost[post.id] || [];
 
-                                                    {post.anonim && (
-                                                        <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-500">
-                                                            Anonim
-                                                        </span>
-                                                    )}
+                                return (
+                                    <article
+                                        key={post.id}
+                                        className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+                                    >
+                                        {/* Header Postingan */}
+                                        <div className="flex items-center justify-between p-4">
+                                            <div className="flex min-w-0 items-center gap-3">
+                                                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-[#173F75]">
+                                                    {getInitial(name)}
                                                 </div>
 
-                                                <p className="mt-1 text-xs text-slate-400">
-                                                    {post.lokasi} · {post.waktu}
+                                                <div className="min-w-0">
+                                                    <h4 className="truncate text-sm font-bold text-slate-800">
+                                                        {name}
+                                                    </h4>
+
+                                                    <p className="mt-1 flex items-center gap-1 text-xs text-slate-400">
+                                                        {post.lokasi && (
+                                                            <>
+                                                                <MapPin size={12} />
+                                                                <span>
+                                                                    {post.lokasi}
+                                                                    {' · '}
+                                                                </span>
+                                                            </>
+                                                        )}
+
+                                                        {formatDate(post.dibuat_pada)}
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <button
+                                                onClick={() =>
+                                                    setReportPost(post.id)
+                                                }
+                                                disabled={reportedPosts.includes(post.id)}
+                                                title="Laporkan postingan"
+                                                className="rounded-full p-2 text-slate-400 hover:bg-red-50 hover:text-red-500 disabled:opacity-40"
+                                            >
+                                                <MoreHorizontal size={21} />
+                                            </button>
+                                        </div>
+
+                                        {/* Isi Postingan */}
+                                        {post.isi && (
+                                            <div className="px-4 pb-3">
+                                                <p className="whitespace-pre-line text-sm leading-6 text-slate-700">
+                                                    {post.isi}
                                                 </p>
                                             </div>
-                                        </div>
+                                        )}
 
-                                        <button
-                                            onClick={() => handleReport(post.id)}
-                                            disabled={reportedPosts.includes(post.id)}
-                                            title="Laporkan postingan"
-                                            className="rounded-lg p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-500 disabled:text-slate-300"
-                                        >
-                                            <Flag size={17} />
-                                        </button>
-                                    </div>
-
-                                    {/* Isi postingan */}
-                                    <div className="mt-4">
-                                        <span className="inline-block rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-600">
-                                            {post.kategori}
-                                        </span>
-
-                                        <p className="mt-3 whitespace-pre-line text-sm leading-7 text-slate-700">
-                                            {post.isi}
-                                        </p>
-                                    </div>
-
-                                    {/* Jumlah interaksi */}
-                                    <div className="mt-4 flex items-center justify-between border-b border-slate-100 pb-3 text-xs text-slate-400">
-                                        <span>
-                                            {post.upvotes} dukungan
-                                        </span>
-                                        <span>
-                                            {post.comments.length} komentar
-                                        </span>
-                                    </div>
-
-                                    {/* Tombol interaksi */}
-                                    <div className="flex gap-3 pt-3">
-                                        <button
-                                            onClick={() => handleUpvote(post.id)}
-                                            className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition ${
-                                                likedPosts.includes(post.id)
-                                                    ? 'bg-blue-50 text-blue-700'
-                                                    : 'text-slate-500 hover:bg-slate-50'
-                                            }`}
-                                        >
-                                            <ThumbsUp size={17} />
-                                            {likedPosts.includes(post.id)
-                                                ? 'Didukung'
-                                                : 'Dukung'}
-                                        </button>
-
-                                        <button
-                                            onClick={() => toggleComments(post.id)}
-                                            className="flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-slate-500 transition hover:bg-slate-50"
-                                        >
-                                            <MessageSquareText size={17} />
-                                            Komentar
-                                        </button>
-                                    </div>
-
-                                    {/* Bagian komentar */}
-                                    {openComments.includes(post.id) && (
-                                        <div className="mt-4 border-t border-slate-100 pt-4">
-                                            <h5 className="mb-3 text-sm font-bold text-slate-700">
-                                                Diskusi
-                                            </h5>
-
-                                            <div className="space-y-3">
-                                                {post.comments.map((comment) => (
-                                                    <div
-                                                        key={comment.id}
-                                                        className="rounded-xl bg-slate-50 p-3"
-                                                    >
-                                                        <div className="flex items-center justify-between gap-2">
-                                                            <span className="text-xs font-bold text-slate-700">
-                                                                {comment.nama}
-                                                            </span>
-                                                            <span className="text-[10px] text-slate-400">
-                                                                {comment.waktu}
-                                                            </span>
-                                                        </div>
-
-                                                        <p className="mt-1 text-sm leading-relaxed text-slate-600">
-                                                            {comment.isi}
-                                                        </p>
-                                                    </div>
-                                                ))}
-
-                                                {post.comments.length === 0 && (
-                                                    <p className="py-2 text-center text-xs text-slate-400">
-                                                        Belum ada komentar. Jadilah
-                                                        yang pertama berdiskusi.
-                                                    </p>
-                                                )}
-                                            </div>
-
-                                            <div className="mt-4 flex gap-2">
-                                                <input
-                                                    type="text"
-                                                    value={commentInputs[post.id] || ''}
-                                                    onChange={(e) =>
-                                                        setCommentInputs((prev) => ({
-                                                            ...prev,
-                                                            [post.id]: e.target.value,
-                                                        }))
-                                                    }
-                                                    onKeyDown={(e) => {
-                                                        if (e.key === 'Enter') {
-                                                            handleComment(post.id);
-                                                        }
+                                        {/* Foto Postingan */}
+                                        {imageUrl && (
+                                            <div className="w-full bg-slate-100">
+                                                <img
+                                                    src={imageUrl}
+                                                    alt="Foto postingan"
+                                                    className="max-h-[600px] w-full object-contain"
+                                                    onError={(e) => {
+                                                        e.currentTarget.style.display = 'none';
                                                     }}
-                                                    placeholder="Tulis komentar..."
-                                                    className="min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
                                                 />
+                                            </div>
+                                        )}
+
+                                        {/* Interaksi */}
+                                        <div className="p-4">
+                                            <div className="flex items-center gap-5">
+                                                <button
+                                                    onClick={() =>
+                                                        handleLike(post.id)
+                                                    }
+                                                    className={`flex items-center gap-2 transition ${
+                                                        isLiked
+                                                            ? 'text-red-500'
+                                                            : 'text-slate-600 hover:text-red-500'
+                                                    }`}
+                                                >
+                                                    <Heart
+                                                        size={23}
+                                                        fill={
+                                                            isLiked
+                                                                ? 'currentColor'
+                                                                : 'none'
+                                                        }
+                                                    />
+
+                                                    <span className="text-sm font-semibold">
+                                                        Suka
+                                                    </span>
+                                                </button>
 
                                                 <button
-                                                    onClick={() => handleComment(post.id)}
-                                                    disabled={!commentInputs[post.id]?.trim()}
-                                                    className="rounded-xl bg-[#173F75] px-4 text-white transition hover:bg-blue-900 disabled:opacity-40"
+                                                    onClick={() =>
+                                                        toggleComments(post.id)
+                                                    }
+                                                    className="flex items-center gap-2 text-slate-600 hover:text-[#173F75]"
                                                 >
-                                                    <Send size={17} />
+                                                    <MessageCircle size={23} />
+
+                                                    <span className="text-sm font-semibold">
+                                                        Komentar
+                                                    </span>
+                                                </button>
+
+                                                <button
+                                                    onClick={() =>
+                                                        setReportPost(post.id)
+                                                    }
+                                                    className="ml-auto text-slate-400 hover:text-red-500"
+                                                    title="Laporkan"
+                                                >
+                                                    <Flag size={20} />
                                                 </button>
                                             </div>
+
+                                            <p className="mt-3 text-sm font-bold text-slate-800">
+                                                {(post.upvotes_count || 0).toLocaleString('id-ID')}{' '}
+                                                suka
+                                            </p>
+
+                                            <button
+                                                onClick={() =>
+                                                    toggleComments(post.id)
+                                                }
+                                                className="mt-1 text-xs text-slate-400 hover:text-slate-600"
+                                            >
+                                                Lihat {post.komentar_count || 0} komentar
+                                            </button>
+
+                                            {/* Komentar */}
+                                            {openComments.includes(post.id) && (
+                                                <div className="mt-4 border-t border-slate-100 pt-4">
+                                                    <h5 className="mb-4 text-sm font-bold text-slate-700">
+                                                        Diskusi
+                                                    </h5>
+
+                                                    <div className="space-y-4">
+                                                        {comments.map((comment) =>
+                                                            renderComment(comment, post.id)
+                                                        )}
+
+                                                        {comments.length === 0 && (
+                                                            <p className="py-3 text-center text-xs text-slate-400">
+                                                                Belum ada komentar.
+                                                            </p>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Input Komentar */}
+                                                    <div className="mt-4 flex gap-2">
+                                                        <input
+                                                            value={commentInputs[post.id] || ''}
+                                                            onChange={(e) =>
+                                                                setCommentInputs((prev) => ({
+                                                                    ...prev,
+                                                                    [post.id]: e.target.value,
+                                                                }))
+                                                            }
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === 'Enter') {
+                                                                    handleComment(post.id);
+                                                                }
+                                                            }}
+                                                            placeholder="Tambahkan komentar..."
+                                                            className="min-w-0 flex-1 rounded-full border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
+                                                        />
+
+                                                        <button
+                                                            onClick={() =>
+                                                                handleComment(post.id)
+                                                            }
+                                                            disabled={!commentInputs[post.id]?.trim()}
+                                                            className="rounded-full bg-[#173F75] p-3 text-white disabled:opacity-40"
+                                                        >
+                                                            <Send size={17} />
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            )}
                                         </div>
-                                    )}
-                                </article>
-                            ))
-                        ) : (
-                            <div className="rounded-2xl border border-slate-200 bg-white px-5 py-14 text-center">
-                                <MessageSquareText
-                                    size={42}
-                                    className="mx-auto text-slate-300"
-                                />
-                                <h4 className="mt-4 font-bold text-slate-700">
-                                    Aspirasi tidak ditemukan
-                                </h4>
-                                <p className="mt-2 text-sm text-slate-400">
-                                    Coba gunakan kata kunci atau kategori lain.
-                                </p>
-                            </div>
-                        )}
-                    </div>
+                                    </article>
+                                );
+                            })}
+                        </div>
+                    )}
                 </section>
 
-                {/* Pengingat komunitas */}
+                {/* Pengingat */}
                 <section className="flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50 p-5">
                     <ShieldCheck
                         size={22}
@@ -685,38 +953,73 @@ export default function MediaSosial() {
                         <h4 className="text-sm font-bold text-[#173F75]">
                             Jaga Ruang Diskusi Tetap Sehat
                         </h4>
+
                         <p className="mt-1 text-xs leading-relaxed text-slate-600">
                             Sampaikan pendapat dengan sopan, hindari ujaran
-                            kebencian, dan jangan membagikan informasi pribadi
-                            orang lain. Gunakan fitur laporan jika menemukan
+                            kebencian, dan gunakan fitur laporan jika menemukan
                             konten yang melanggar aturan.
                         </p>
                     </div>
                 </section>
             </div>
+
+            {/* Modal Laporan */}
+            {reportPost && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                    <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-lg font-bold text-slate-800">
+                                Laporkan Postingan
+                            </h3>
+
+                            <button
+                                onClick={() => {
+                                    setReportPost(null);
+                                    setReportReason('');
+                                }}
+                                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
+                            >
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <p className="mt-2 text-sm text-slate-500">
+                            Jelaskan alasan kamu melaporkan postingan ini.
+                        </p>
+
+                        <textarea
+                            value={reportReason}
+                            onChange={(e) =>
+                                setReportReason(e.target.value)
+                            }
+                            maxLength={255}
+                            rows={4}
+                            placeholder="Contoh: Mengandung ujaran kebencian..."
+                            className="mt-4 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-blue-500"
+                        />
+
+                        <div className="mt-4 flex justify-end gap-2">
+                            <button
+                                onClick={() => {
+                                    setReportPost(null);
+                                    setReportReason('');
+                                }}
+                                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600"
+                            >
+                                Batal
+                            </button>
+
+                            <button
+                                onClick={handleReport}
+                                disabled={!reportReason.trim()}
+                                className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+                            >
+                                Kirim Laporan
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </DashboardLayout>
-    );
-}
-
-// Komponen ringkasan
-function SummaryCard({ icon: Icon, label, value, description }) {
-    return (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-                <div>
-                    <p className="text-sm text-slate-500">{label}</p>
-                    <h3 className="mt-2 text-2xl font-bold text-slate-800">
-                        {value.toLocaleString('id-ID')}
-                    </h3>
-                    <p className="mt-1 text-xs text-slate-400">
-                        {description}
-                    </p>
-                </div>
-
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-[#173F75]">
-                    <Icon size={23} />
-                </div>
-            </div>
-        </div>
     );
 }

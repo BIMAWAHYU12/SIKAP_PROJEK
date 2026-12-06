@@ -1,6 +1,5 @@
 
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Search,
     Newspaper,
@@ -8,224 +7,265 @@ import {
     Vote,
     CalendarDays,
     Clock3,
-    ArrowUpRight,
     X,
     CheckCircle2,
     PenLine,
     Users,
     ChevronRight,
+    RefreshCw,
 } from 'lucide-react';
 
 import DashboardLayout from '../../layouts/DashboardLayout';
-
-// DATA BERITA STATIS
-const articles = [
-    {
-        id: 1,
-        category: 'Pendidikan',
-        title: 'Peningkatan Kualitas Pendidikan Melalui Pemerataan Fasilitas Sekolah',
-        excerpt:
-            'Pemerataan fasilitas pendidikan menjadi salah satu langkah penting untuk meningkatkan kualitas pembelajaran di berbagai wilayah.',
-        content:
-            'Pemerataan fasilitas pendidikan merupakan bagian penting dalam meningkatkan kualitas pembelajaran. Ketersediaan ruang kelas, perpustakaan, laboratorium, dan fasilitas pendukung lainnya perlu diperhatikan agar seluruh masyarakat memperoleh kesempatan pendidikan yang setara.',
-        date: '30 November 2026',
-        author: 'Redaksi SIKAP',
-        type: 'Analisis Kebijakan',
-    },
-    {
-        id: 2,
-        category: 'Lingkungan',
-        title: 'Pengelolaan Sampah dan Kesadaran Lingkungan Masyarakat',
-        excerpt:
-            'Pengelolaan sampah membutuhkan keterlibatan masyarakat dan dukungan kebijakan yang berkelanjutan.',
-        content:
-            'Permasalahan sampah membutuhkan pendekatan yang melibatkan pemerintah dan masyarakat. Edukasi pemilahan sampah, penyediaan fasilitas, serta pengawasan pengelolaan sampah menjadi beberapa aspek yang perlu diperhatikan.',
-        date: '28 November 2026',
-        author: 'Redaksi SIKAP',
-        type: 'Informasi Publik',
-    },
-    {
-        id: 3,
-        category: 'Hukum',
-        title: 'Pentingnya Keterbukaan Informasi dalam Pelayanan Publik',
-        excerpt:
-            'Akses terhadap informasi publik menjadi bagian penting dalam mendorong transparansi pemerintahan.',
-        content:
-            'Keterbukaan informasi publik membantu masyarakat memahami kebijakan dan mengawasi penyelenggaraan pemerintahan. Informasi yang mudah diakses juga mendukung partisipasi masyarakat dalam proses pengambilan keputusan.',
-        date: '25 November 2026',
-        author: 'Redaksi SIKAP',
-        type: 'Analisis Kebijakan',
-    },
-    {
-        id: 4,
-        category: 'Ekonomi',
-        title: 'Pemberdayaan UMKM untuk Mendorong Pertumbuhan Ekonomi Lokal',
-        excerpt:
-            'Dukungan terhadap usaha mikro, kecil, dan menengah dapat memperkuat perekonomian masyarakat.',
-        content:
-            'UMKM memiliki peran penting dalam perekonomian lokal. Dukungan berupa akses pembiayaan, pelatihan, pemasaran, dan pendampingan dapat membantu meningkatkan daya saing pelaku usaha.',
-        date: '22 November 2026',
-        author: 'Redaksi SIKAP',
-        type: 'Informasi Publik',
-    },
-    {
-        id: 5,
-        category: 'Fasilitas Umum',
-        title: 'Evaluasi Kelayakan Fasilitas Umum untuk Masyarakat',
-        excerpt:
-            'Pemeliharaan fasilitas umum diperlukan untuk memastikan kenyamanan dan keamanan masyarakat.',
-        content:
-            'Fasilitas umum seperti jalan, penerangan, taman, dan ruang publik perlu dirawat secara berkala. Masyarakat juga dapat berpartisipasi dengan menyampaikan laporan dan masukan terkait kondisi fasilitas tersebut.',
-        date: '20 November 2026',
-        author: 'Redaksi SIKAP',
-        type: 'Informasi Publik',
-    },
-];
-
-// DATA PETISI STATIS
-const initialPetitions = [
-    {
-        id: 1,
-        title: 'Perbaikan Infrastruktur Jalan di Wilayah Permukiman',
-        description:
-            'Mengusulkan perbaikan jalan yang mengalami kerusakan untuk meningkatkan keselamatan dan kenyamanan masyarakat.',
-        category: 'Fasilitas Umum',
-        signatures: 1250,
-        target: 1500,
-        status: 'Pengumpulan',
-        deadline: '15 Desember 2026',
-    },
-    {
-        id: 2,
-        title: 'Peningkatan Fasilitas Pendidikan Sekolah',
-        description:
-            'Mendorong pemerataan fasilitas belajar dan peningkatan sarana pendidikan.',
-        category: 'Pendidikan',
-        signatures: 850,
-        target: 1000,
-        status: 'Terkirim',
-        deadline: '30 November 2026',
-    },
-    {
-        id: 3,
-        title: 'Penambahan Ruang Terbuka Hijau',
-        description:
-            'Mengusulkan penambahan ruang terbuka hijau sebagai area publik yang sehat dan nyaman.',
-        category: 'Lingkungan',
-        signatures: 420,
-        target: 1000,
-        status: 'Pengumpulan',
-        deadline: '20 Desember 2026',
-    },
-];
-
-// DATA POLLING STATIS
-const initialPolls = [
-    {
-        id: 1,
-        title: 'Apa prioritas utama pembangunan fasilitas publik?',
-        category: 'Fasilitas Umum',
-        options: [
-            { label: 'Perbaikan jalan', votes: 120 },
-            { label: 'Penerangan jalan', votes: 85 },
-            { label: 'Ruang terbuka hijau', votes: 65 },
-            { label: 'Transportasi umum', votes: 40 },
-        ],
-        deadline: '10 Desember 2026',
-        active: true,
-    },
-    {
-        id: 2,
-        title: 'Program apa yang paling dibutuhkan untuk pendidikan?',
-        category: 'Pendidikan',
-        options: [
-            { label: 'Peningkatan fasilitas sekolah', votes: 150 },
-            { label: 'Bantuan pendidikan', votes: 110 },
-            { label: 'Pelatihan guru', votes: 75 },
-        ],
-        deadline: '15 Desember 2026',
-        active: true,
-    },
-];
+import api from '../../api/axios';
 
 const categories = [
-    'Semua',
-    'Pendidikan',
-    'Hukum',
-    'Lingkungan',
-    'Ekonomi',
-    'Fasilitas Umum',
+    { value: 'Semua', label: 'Semua' },
+    { value: 'pendidikan', label: 'Pendidikan' },
+    { value: 'hukum', label: 'Hukum' },
+    { value: 'lingkungan', label: 'Lingkungan' },
+    { value: 'ekonomi', label: 'Ekonomi' },
+    { value: 'fasilitas_umum', label: 'Fasilitas Umum' },
 ];
+
+const categoryLabel = (value) => {
+    return categories.find((item) => item.value === value)?.label || value || '-';
+};
+
+const formatDate = (value) => {
+    if (!value) return '-';
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) return '-';
+
+    return date.toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    });
+};
+
+const formatNumber = (value) => {
+    return Number(value || 0).toLocaleString('id-ID');
+};
 
 export default function InformasiResmi() {
     const [activeTab, setActiveTab] = useState('berita');
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState('Semua');
+
+    const [articles, setArticles] = useState([]);
+    const [petitions, setPetitions] = useState([]);
+    const [polls, setPolls] = useState([]);
+
     const [selectedArticle, setSelectedArticle] = useState(null);
 
-    const [petitions, setPetitions] = useState(initialPetitions);
-    const [signedPetitions, setSignedPetitions] = useState([]);
     const [anonymous, setAnonymous] = useState(false);
+    const [signedPetitions, setSignedPetitions] = useState([]);
 
-    const [polls, setPolls] = useState(initialPolls);
-    const [votedPolls, setVotedPolls] = useState({});
     const [selectedOptions, setSelectedOptions] = useState({});
+    const [votedPolls, setVotedPolls] = useState([]);
+    const [pollResults, setPollResults] = useState({});
+
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const [error, setError] = useState('');
+    const [actionLoading, setActionLoading] = useState(null);
+    const [successMessage, setSuccessMessage] = useState('');
+
+    // ==========================================
+    // LOAD DATA DARI API
+    // ==========================================
+
+    const loadData = useCallback(async (showLoading = true) => {
+        if (showLoading) setLoading(true);
+
+        setError('');
+
+        try {
+            const results = await Promise.allSettled([
+                api.get('/konten', {
+                    params: { jenis: 'berita' },
+                }),
+                api.get('/petisi'),
+                api.get('/polling', {
+                    params: { jenis: 'tematik' },
+                }),
+            ]);
+
+            const [articleResult, petitionResult, pollResult] = results;
+
+            const errors = [];
+
+            if (articleResult.status === 'fulfilled') {
+                setArticles(articleResult.value.data.data || []);
+            } else {
+                setArticles([]);
+                errors.push('Berita');
+                console.error('Gagal memuat berita:', articleResult.reason);
+            }
+
+            if (petitionResult.status === 'fulfilled') {
+                setPetitions(petitionResult.value.data.data || []);
+            } else {
+                setPetitions([]);
+                errors.push('Petisi');
+                console.error('Gagal memuat petisi:', petitionResult.reason);
+            }
+
+            if (pollResult.status === 'fulfilled') {
+                setPolls(pollResult.value.data.data || []);
+            } else {
+                setPolls([]);
+                errors.push('Polling');
+                console.error('Gagal memuat polling:', pollResult.reason);
+            }
+
+            if (errors.length > 0) {
+                setError(
+                    `Sebagian data gagal dimuat: ${errors.join(', ')}. Periksa koneksi API.`
+                );
+            }
+        } catch (err) {
+            console.error('Gagal memuat Informasi Resmi:', err);
+            setError(
+                err.response?.data?.message ||
+                'Terjadi kesalahan saat mengambil data dari server.'
+            );
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadData();
+    }, [loadData]);
+
+    const handleRefresh = () => {
+        setRefreshing(true);
+        loadData(false);
+    };
+
+    // ==========================================
+    // FILTER BERITA
+    // ==========================================
 
     const filteredArticles = useMemo(() => {
         return articles.filter((article) => {
             const matchesCategory =
-                category === 'Semua' || article.category === category;
+                category === 'Semua' || article.kategori === category;
+
+            const keyword = search.toLowerCase();
 
             const matchesSearch =
-                article.title.toLowerCase().includes(search.toLowerCase()) ||
-                article.excerpt.toLowerCase().includes(search.toLowerCase());
+                (article.judul || '').toLowerCase().includes(keyword) ||
+                (article.isi || '').toLowerCase().includes(keyword);
 
             return matchesCategory && matchesSearch;
         });
-    }, [search, category]);
+    }, [articles, search, category]);
 
-    const handleSignPetition = (id) => {
+    // ==========================================
+    // TANDA TANGAN PETISI
+    // ==========================================
+
+    const handleSignPetition = async (id) => {
         if (signedPetitions.includes(id)) return;
 
-        setPetitions((current) =>
-            current.map((petition) =>
-                petition.id === id
-                    ? {
-                          ...petition,
-                          signatures: petition.signatures + 1,
-                      }
-                    : petition
-            )
-        );
+        setActionLoading(`petisi-${id}`);
+        setSuccessMessage('');
 
-        setSignedPetitions((current) => [...current, id]);
+        try {
+            const response = await api.post(`/petisi/${id}/sign`, {
+                anonim: anonymous,
+            });
+
+            setSignedPetitions((current) => [...current, id]);
+
+            await loadData(false);
+
+            setSuccessMessage(
+                response.data.message || 'Berhasil menandatangani petisi.'
+            );
+        } catch (err) {
+            console.error('Gagal menandatangani petisi:', err);
+
+            const message =
+                err.response?.data?.message ||
+                'Gagal menandatangani petisi. Silakan coba lagi.';
+
+            alert(message);
+        } finally {
+            setActionLoading(null);
+        }
     };
 
-    const handleVote = (pollId) => {
-        const selected = selectedOptions[pollId];
+    // ==========================================
+    // VOTING POLLING
+    // ==========================================
 
-        if (selected === undefined || votedPolls[pollId]) return;
+    const handleVote = async (poll) => {
+        const selected = selectedOptions[poll.id];
 
-        setPolls((current) =>
-            current.map((poll) =>
-                poll.id === pollId
-                    ? {
-                          ...poll,
-                          options: poll.options.map((option, index) =>
-                              index === Number(selected)
-                                  ? { ...option, votes: option.votes + 1 }
-                                  : option
-                          ),
-                      }
-                    : poll
-            )
-        );
+        if (!selected || votedPolls.includes(poll.id)) return;
 
-        setVotedPolls((current) => ({
-            ...current,
-            [pollId]: true,
-        }));
+        setActionLoading(`poll-${poll.id}`);
+        setSuccessMessage('');
+
+        try {
+            const response = await api.post(`/polling/${poll.id}/vote`, {
+                pilihan: selected,
+            });
+
+            setVotedPolls((current) => [...current, poll.id]);
+
+            // Ambil hasil polling terbaru dari backend
+            const detailResponse = await api.get(`/polling/${poll.id}`);
+
+            const hasilSuara =
+                detailResponse.data.data.hasil_suara || [];
+
+            setPollResults((current) => ({
+                ...current,
+                [poll.id]: hasilSuara,
+            }));
+
+            await loadData(false);
+
+            setSuccessMessage(
+                response.data.message || 'Suara berhasil diberikan.'
+            );
+        } catch (err) {
+            console.error('Gagal mengirim suara:', err);
+
+            const message =
+                err.response?.data?.message ||
+                'Gagal mengirim suara. Silakan coba lagi.';
+
+            alert(message);
+        } finally {
+            setActionLoading(null);
+        }
     };
+
+    // ==========================================
+    // RINGKASAN PETISI
+    // ==========================================
+
+    const totalPetitions = petitions.length;
+
+    const sentPetitions = petitions.filter(
+        (item) => item.status === 'terkirim'
+    ).length;
+
+    const collectingPetitions = petitions.filter(
+        (item) => item.status === 'pengumpulan'
+    ).length;
+
+    // ==========================================
+    // TAMPILAN
+    // ==========================================
 
     return (
         <DashboardLayout
@@ -257,10 +297,12 @@ export default function InformasiResmi() {
                             <Newspaper size={14} className="mr-1 inline" />
                             Berita & Analisis
                         </span>
+
                         <span className="rounded-lg bg-white/10 px-3 py-2">
                             <FileText size={14} className="mr-1 inline" />
                             Petisi Publik
                         </span>
+
                         <span className="rounded-lg bg-white/10 px-3 py-2">
                             <Vote size={14} className="mr-1 inline" />
                             Polling Tematik
@@ -268,451 +310,535 @@ export default function InformasiResmi() {
                     </div>
                 </section>
 
+                {/* NOTIFIKASI */}
+                {error && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                        {error}
+                    </div>
+                )}
+
+                {successMessage && (
+                    <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
+                        <CheckCircle2 size={18} />
+                        {successMessage}
+                    </div>
+                )}
+
                 {/* TAB NAVIGASI */}
-                <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-                    <TabButton
-                        active={activeTab === 'berita'}
-                        onClick={() => setActiveTab('berita')}
-                        icon={Newspaper}
-                    >
-                        Berita & Analisis
-                    </TabButton>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                    <div className="flex flex-wrap gap-2">
+                        <TabButton
+                            active={activeTab === 'berita'}
+                            onClick={() => setActiveTab('berita')}
+                            icon={Newspaper}
+                        >
+                            Berita & Analisis
+                        </TabButton>
 
-                    <TabButton
-                        active={activeTab === 'petisi'}
-                        onClick={() => setActiveTab('petisi')}
-                        icon={FileText}
-                    >
-                        Petisi Publik
-                    </TabButton>
+                        <TabButton
+                            active={activeTab === 'petisi'}
+                            onClick={() => setActiveTab('petisi')}
+                            icon={FileText}
+                        >
+                            Petisi Publik
+                        </TabButton>
 
-                    <TabButton
-                        active={activeTab === 'polling'}
-                        onClick={() => setActiveTab('polling')}
-                        icon={Vote}
+                        <TabButton
+                            active={activeTab === 'polling'}
+                            onClick={() => setActiveTab('polling')}
+                            icon={Vote}
+                        >
+                            Polling Tematik
+                        </TabButton>
+                    </div>
+
+                    <button
+                        onClick={handleRefresh}
+                        disabled={refreshing}
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                     >
-                        Polling Tematik
-                    </TabButton>
+                        <RefreshCw
+                            size={15}
+                            className={refreshing ? 'animate-spin' : ''}
+                        />
+                        Muat Ulang
+                    </button>
                 </div>
 
-                {/* BERITA */}
-                {activeTab === 'berita' && (
-                    <section className="space-y-5">
-                        <div>
-                            <h2 className="text-lg font-bold text-slate-800">
-                                Berita & Analisis Kebijakan
-                            </h2>
-                            <p className="mt-1 text-sm text-slate-500">
-                                Informasi dan perkembangan isu publik.
-                            </p>
-                        </div>
-
-                        {/* PENCARIAN */}
-                        <div className="flex flex-col gap-3 lg:flex-row">
-                            <div className="relative flex-1">
-                                <Search
-                                    size={19}
-                                    className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-                                />
-                                <input
-                                    type="text"
-                                    value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
-                                    placeholder="Cari berita atau informasi..."
-                                    className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-11 pr-4 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                                />
-                            </div>
-
-                            <select
-                                value={category}
-                                onChange={(e) => setCategory(e.target.value)}
-                                className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-blue-500"
-                            >
-                                {categories.map((item) => (
-                                    <option key={item} value={item}>
-                                        {item}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        {/* KATEGORI */}
-                        <div className="flex flex-wrap gap-2">
-                            {categories.map((item) => (
-                                <button
-                                    key={item}
-                                    onClick={() => setCategory(item)}
-                                    className={`rounded-full px-4 py-2 text-xs font-semibold transition ${
-                                        category === item
-                                            ? 'bg-blue-700 text-white'
-                                            : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                                    }`}
-                                >
-                                    {item}
-                                </button>
-                            ))}
-                        </div>
-
-                        <p className="text-xs text-slate-500">
-                            Menampilkan {filteredArticles.length} informasi
+                {loading ? (
+                    <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center">
+                        <RefreshCw className="mx-auto animate-spin text-blue-700" size={30} />
+                        <p className="mt-4 text-sm text-slate-500">
+                            Memuat informasi dari server...
                         </p>
+                    </div>
+                ) : (
+                    <>
+                        {/* ================================== */}
+                        {/* BERITA */}
+                        {/* ================================== */}
 
-                        {/* DAFTAR BERITA */}
-                        {filteredArticles.length > 0 ? (
-                            <div className="grid gap-4 md:grid-cols-2">
-                                {filteredArticles.map((article) => (
-                                    <article
-                                        key={article.id}
-                                        className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-blue-200 hover:shadow-sm"
-                                    >
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
-                                                {article.category}
-                                            </span>
+                        {activeTab === 'berita' && (
+                            <section className="space-y-5">
+                                <div>
+                                    <h2 className="text-lg font-bold text-slate-800">
+                                        Berita & Analisis Kebijakan
+                                    </h2>
+                                    <p className="mt-1 text-sm text-slate-500">
+                                        Informasi dan perkembangan isu publik.
+                                    </p>
+                                </div>
 
-                                            <span className="text-[11px] text-slate-400">
-                                                {article.date}
-                                            </span>
-                                        </div>
+                                {/* PENCARIAN */}
+                                <div className="flex flex-col gap-3 lg:flex-row">
+                                    <div className="relative flex-1">
+                                        <Search
+                                            size={19}
+                                            className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+                                        />
 
-                                        <span className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-orange-600">
-                                            {article.type}
-                                        </span>
-
-                                        <h3 className="mt-2 text-base font-bold leading-snug text-slate-800">
-                                            {article.title}
-                                        </h3>
-
-                                        <p className="mt-3 flex-1 text-sm leading-relaxed text-slate-500">
-                                            {article.excerpt}
-                                        </p>
-
-                                        <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
-                                            <span className="text-xs text-slate-400">
-                                                {article.author}
-                                            </span>
-
-                                            <button
-                                                onClick={() =>
-                                                    setSelectedArticle(article)
-                                                }
-                                                className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:text-blue-900"
-                                            >
-                                                Baca selengkapnya
-                                                <ChevronRight size={15} />
-                                            </button>
-                                        </div>
-                                    </article>
-                                ))}
-                            </div>
-                        ) : (
-                            <EmptyState
-                                title="Informasi tidak ditemukan"
-                                description="Coba gunakan kata kunci atau kategori lainnya."
-                            />
-                        )}
-                    </section>
-                )}
-
-                {/* PETISI */}
-                {activeTab === 'petisi' && (
-                    <section className="space-y-5">
-                        <div>
-                            <h2 className="text-lg font-bold text-slate-800">
-                                Petisi Publik
-                            </h2>
-                            <p className="mt-1 text-sm text-slate-500">
-                                Dukung aspirasi masyarakat melalui petisi resmi.
-                            </p>
-                        </div>
-
-                        <div className="grid gap-4 sm:grid-cols-3">
-                            <SummaryCard
-                                label="Total Petisi"
-                                value={petitions.length}
-                                icon={FileText}
-                                color="blue"
-                            />
-                            <SummaryCard
-                                label="Petisi Terkirim"
-                                value={petitions.filter(
-                                    (p) => p.status === 'Terkirim'
-                                ).length}
-                                icon={CheckCircle2}
-                                color="green"
-                            />
-                            <SummaryCard
-                                label="Petisi Dikumpulkan"
-                                value={petitions.filter(
-                                    (p) => p.status === 'Pengumpulan'
-                                ).length}
-                                icon={Users}
-                                color="orange"
-                            />
-                        </div>
-
-                        <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
-                            <div>
-                                <p className="text-sm font-semibold text-slate-800">
-                                    Privasi tanda tangan
-                                </p>
-                                <p className="mt-1 text-xs text-slate-500">
-                                    Sembunyikan nama Anda pada daftar dukungan.
-                                </p>
-                            </div>
-
-                            <button
-                                onClick={() => setAnonymous(!anonymous)}
-                                className={`relative h-6 w-11 rounded-full transition ${
-                                    anonymous ? 'bg-blue-700' : 'bg-slate-300'
-                                }`}
-                                aria-label="Aktifkan tanda tangan anonim"
-                            >
-                                <span
-                                    className={`absolute top-1 h-4 w-4 rounded-full bg-white transition ${
-                                        anonymous ? 'left-6' : 'left-1'
-                                    }`}
-                                />
-                            </button>
-                        </div>
-
-                        <div className="space-y-4">
-                            {petitions.map((petition) => {
-                                const progress = Math.min(
-                                    (petition.signatures / petition.target) * 100,
-                                    100
-                                );
-
-                                const signed = signedPetitions.includes(
-                                    petition.id
-                                );
-
-                                return (
-                                    <article
-                                        key={petition.id}
-                                        className="rounded-2xl border border-slate-200 bg-white p-5"
-                                    >
-                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
-                                                {petition.category}
-                                            </span>
-
-                                            <StatusBadge status={petition.status} />
-                                        </div>
-
-                                        <h3 className="mt-4 text-base font-bold text-slate-800">
-                                            {petition.title}
-                                        </h3>
-
-                                        <p className="mt-2 text-sm leading-relaxed text-slate-500">
-                                            {petition.description}
-                                        </p>
-
-                                        <div className="mt-5">
-                                            <div className="mb-2 flex justify-between text-xs">
-                                                <span className="font-semibold text-slate-700">
-                                                    Progres dukungan
-                                                </span>
-                                                <span className="font-bold text-blue-700">
-                                                    {Math.round(progress)}%
-                                                </span>
-                                            </div>
-
-                                            <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
-                                                <div
-                                                    className="h-full rounded-full bg-blue-600 transition-all"
-                                                    style={{
-                                                        width: `${progress}%`,
-                                                    }}
-                                                />
-                                            </div>
-
-                                            <div className="mt-2 flex justify-between text-xs text-slate-400">
-                                                <span>
-                                                    {petition.signatures.toLocaleString('id-ID')} tanda tangan
-                                                </span>
-                                                <span>
-                                                    Target {petition.target.toLocaleString('id-ID')}
-                                                </span>
-                                            </div>
-                                        </div>
-
-                                        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                                            <span className="text-xs text-slate-500">
-                                                <CalendarDays
-                                                    size={14}
-                                                    className="mr-1 inline"
-                                                />
-                                                Batas: {petition.deadline}
-                                            </span>
-
-                                            <button
-                                                onClick={() =>
-                                                    handleSignPetition(petition.id)
-                                                }
-                                                disabled={signed}
-                                                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
-                                                    signed
-                                                        ? 'cursor-not-allowed bg-emerald-50 text-emerald-700'
-                                                        : 'bg-blue-700 text-white hover:bg-blue-800'
-                                                }`}
-                                            >
-                                                {signed ? (
-                                                    <>
-                                                        <CheckCircle2 size={15} />
-                                                        Sudah Ditandatangani
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <PenLine size={15} />
-                                                        Tanda Tangani
-                                                    </>
-                                                )}
-                                            </button>
-                                        </div>
-
-                                        {signed && anonymous && (
-                                            <p className="mt-3 text-xs text-emerald-700">
-                                                Tanda tangan Anda ditampilkan secara anonim.
-                                            </p>
-                                        )}
-                                    </article>
-                                );
-                            })}
-                        </div>
-                    </section>
-                )}
-
-                {/* POLLING */}
-                {activeTab === 'polling' && (
-                    <section className="space-y-5">
-                        <div>
-                            <h2 className="text-lg font-bold text-slate-800">
-                                Polling Tematik
-                            </h2>
-                            <p className="mt-1 text-sm text-slate-500">
-                                Sampaikan pendapat Anda melalui polling publik.
-                            </p>
-                        </div>
-
-                        {polls.map((poll) => {
-                            const totalVotes = poll.options.reduce(
-                                (total, option) => total + option.votes,
-                                0
-                            );
-
-                            const hasVoted = votedPolls[poll.id];
-
-                            return (
-                                <article
-                                    key={poll.id}
-                                    className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6"
-                                >
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <span className="rounded-full bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700">
-                                            {poll.category}
-                                        </span>
-
-                                        <span className="text-xs text-slate-400">
-                                            <Clock3
-                                                size={14}
-                                                className="mr-1 inline"
-                                            />
-                                            Berakhir {poll.deadline}
-                                        </span>
+                                        <input
+                                            type="text"
+                                            value={search}
+                                            onChange={(e) => setSearch(e.target.value)}
+                                            placeholder="Cari berita atau informasi..."
+                                            className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-11 pr-4 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                                        />
                                     </div>
 
-                                    <h3 className="mt-4 text-base font-bold text-slate-800">
-                                        {poll.title}
-                                    </h3>
+                                    <select
+                                        value={category}
+                                        onChange={(e) => setCategory(e.target.value)}
+                                        className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-blue-500"
+                                    >
+                                        {categories.map((item) => (
+                                            <option key={item.value} value={item.value}>
+                                                {item.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
 
-                                    <p className="mt-1 text-xs text-slate-500">
-                                        Pilih salah satu jawaban berikut.
-                                    </p>
+                                {/* KATEGORI */}
+                                <div className="flex flex-wrap gap-2">
+                                    {categories.map((item) => (
+                                        <button
+                                            key={item.value}
+                                            onClick={() => setCategory(item.value)}
+                                            className={`rounded-full px-4 py-2 text-xs font-semibold transition ${
+                                                category === item.value
+                                                    ? 'bg-blue-700 text-white'
+                                                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                            }`}
+                                        >
+                                            {item.label}
+                                        </button>
+                                    ))}
+                                </div>
 
-                                    <div className="mt-5 space-y-3">
-                                        {poll.options.map((option, index) => {
-                                            const percentage =
-                                                totalVotes > 0
-                                                    ? (option.votes / totalVotes) * 100
-                                                    : 0;
+                                <p className="text-xs text-slate-500">
+                                    Menampilkan {filteredArticles.length} informasi
+                                </p>
 
-                                            return (
-                                                <div key={option.label}>
+                                {filteredArticles.length > 0 ? (
+                                    <div className="grid gap-4 md:grid-cols-2">
+                                        {filteredArticles.map((article) => (
+                                            <article
+                                                key={article.id}
+                                                className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-blue-200 hover:shadow-sm"
+                                            >
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
+                                                        {categoryLabel(article.kategori)}
+                                                    </span>
+
+                                                    <span className="text-[11px] text-slate-400">
+                                                        {formatDate(article.dibuat_pada)}
+                                                    </span>
+                                                </div>
+
+                                                <span className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-orange-600">
+                                                    Berita Resmi
+                                                </span>
+
+                                                <h3 className="mt-2 text-base font-bold leading-snug text-slate-800">
+                                                    {article.judul}
+                                                </h3>
+
+                                                <p className="mt-3 flex-1 text-sm leading-relaxed text-slate-500">
+                                                    {article.isi || 'Belum ada deskripsi informasi.'}
+                                                </p>
+
+                                                <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
+                                                    <span className="text-xs text-slate-400">
+                                                        {article.penulis?.nama || 'Redaksi SIKAP'}
+                                                    </span>
+
                                                     <button
-                                                        onClick={() =>
-                                                            !hasVoted &&
-                                                            setSelectedOptions(
-                                                                (current) => ({
-                                                                    ...current,
-                                                                    [poll.id]: index,
-                                                                })
-                                                            )
-                                                        }
-                                                        disabled={hasVoted}
-                                                        className={`w-full rounded-xl border p-3 text-left transition ${
-                                                            selectedOptions[poll.id] === index
-                                                                ? 'border-blue-500 bg-blue-50'
-                                                                : 'border-slate-200 hover:border-blue-200'
-                                                        }`}
+                                                        onClick={() => setSelectedArticle(article)}
+                                                        className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:text-blue-900"
                                                     >
-                                                        <div className="flex items-center justify-between gap-3">
-                                                            <span className="text-sm font-medium text-slate-700">
-                                                                {option.label}
-                                                            </span>
-
-                                                            {hasVoted && (
-                                                                <span className="text-xs font-bold text-blue-700">
-                                                                    {Math.round(percentage)}%
-                                                                </span>
-                                                            )}
-                                                        </div>
-
-                                                        {hasVoted && (
-                                                            <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
-                                                                <div
-                                                                    className="h-full rounded-full bg-blue-600 transition-all"
-                                                                    style={{
-                                                                        width: `${percentage}%`,
-                                                                    }}
-                                                                />
-                                                            </div>
-                                                        )}
+                                                        Baca selengkapnya
+                                                        <ChevronRight size={15} />
                                                     </button>
                                                 </div>
+                                            </article>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <EmptyState
+                                        title="Informasi belum tersedia"
+                                        description="Belum ada berita yang sesuai dengan pencarian atau kategori ini."
+                                    />
+                                )}
+                            </section>
+                        )}
+
+                        {/* ================================== */}
+                        {/* PETISI */}
+                        {/* ================================== */}
+
+                        {activeTab === 'petisi' && (
+                            <section className="space-y-5">
+                                <div>
+                                    <h2 className="text-lg font-bold text-slate-800">
+                                        Petisi Publik
+                                    </h2>
+                                    <p className="mt-1 text-sm text-slate-500">
+                                        Dukung aspirasi masyarakat melalui petisi resmi.
+                                    </p>
+                                </div>
+
+                                <div className="grid gap-4 sm:grid-cols-3">
+                                    <SummaryCard
+                                        label="Total Petisi"
+                                        value={totalPetitions}
+                                        icon={FileText}
+                                        color="blue"
+                                    />
+
+                                    <SummaryCard
+                                        label="Petisi Terkirim"
+                                        value={sentPetitions}
+                                        icon={CheckCircle2}
+                                        color="green"
+                                    />
+
+                                    <SummaryCard
+                                        label="Petisi Pengumpulan"
+                                        value={collectingPetitions}
+                                        icon={Users}
+                                        color="orange"
+                                    />
+                                </div>
+
+                                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+                                    <div>
+                                        <p className="text-sm font-semibold text-slate-800">
+                                            Privasi tanda tangan
+                                        </p>
+                                        <p className="mt-1 text-xs text-slate-500">
+                                            Sembunyikan nama Anda pada daftar dukungan.
+                                        </p>
+                                    </div>
+
+                                    <button
+                                        onClick={() => setAnonymous(!anonymous)}
+                                        className={`relative h-6 w-11 rounded-full transition ${
+                                            anonymous ? 'bg-blue-700' : 'bg-slate-300'
+                                        }`}
+                                        aria-label="Aktifkan tanda tangan anonim"
+                                    >
+                                        <span
+                                            className={`absolute top-1 h-4 w-4 rounded-full bg-white transition ${
+                                                anonymous ? 'left-6' : 'left-1'
+                                            }`}
+                                        />
+                                    </button>
+                                </div>
+
+                                {petitions.length > 0 ? (
+                                    <div className="space-y-4">
+                                        {petitions.map((petition) => {
+                                            const signatures = Number(
+                                                petition.tanda_tangan_count || 0
+                                            );
+
+                                            const target = Number(
+                                                petition.target_tanda_tangan || 0
+                                            );
+
+                                            const progress = target > 0
+                                                ? Math.min((signatures / target) * 100, 100)
+                                                : 0;
+
+                                            const signed = signedPetitions.includes(
+                                                petition.id
+                                            );
+
+                                            return (
+                                                <article
+                                                    key={petition.id}
+                                                    className="rounded-2xl border border-slate-200 bg-white p-5"
+                                                >
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
+                                                            {categoryLabel(petition.kategori)}
+                                                        </span>
+
+                                                        <StatusBadge status={petition.status} />
+                                                    </div>
+
+                                                    <h3 className="mt-4 text-base font-bold text-slate-800">
+                                                        {petition.judul}
+                                                    </h3>
+
+                                                    <p className="mt-2 text-sm leading-relaxed text-slate-500">
+                                                        {petition.deskripsi}
+                                                    </p>
+
+                                                    <div className="mt-5">
+                                                        <div className="mb-2 flex justify-between text-xs">
+                                                            <span className="font-semibold text-slate-700">
+                                                                Progres dukungan
+                                                            </span>
+
+                                                            <span className="font-bold text-blue-700">
+                                                                {Math.round(progress)}%
+                                                            </span>
+                                                        </div>
+
+                                                        <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
+                                                            <div
+                                                                className="h-full rounded-full bg-blue-600 transition-all"
+                                                                style={{ width: `${progress}%` }}
+                                                            />
+                                                        </div>
+
+                                                        <div className="mt-2 flex justify-between text-xs text-slate-400">
+                                                            <span>
+                                                                {formatNumber(signatures)} tanda tangan
+                                                            </span>
+
+                                                            <span>
+                                                                Target {formatNumber(target)}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                                                        <span className="text-xs text-slate-500">
+                                                            <CalendarDays
+                                                                size={14}
+                                                                className="mr-1 inline"
+                                                            />
+                                                            Dibuat: {formatDate(petition.dibuat_pada)}
+                                                        </span>
+
+                                                        <button
+                                                            onClick={() => handleSignPetition(petition.id)}
+                                                            disabled={
+                                                                signed ||
+                                                                actionLoading === `petisi-${petition.id}` ||
+                                                                petition.status !== 'pengumpulan'
+                                                            }
+                                                            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
+                                                                signed
+                                                                    ? 'cursor-not-allowed bg-emerald-50 text-emerald-700'
+                                                                    : 'bg-blue-700 text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-300'
+                                                            }`}
+                                                        >
+                                                            {actionLoading === `petisi-${petition.id}` ? (
+                                                                'Memproses...'
+                                                            ) : signed ? (
+                                                                <>
+                                                                    <CheckCircle2 size={15} />
+                                                                    Sudah Ditandatangani
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <PenLine size={15} />
+                                                                    Tanda Tangani
+                                                                </>
+                                                            )}
+                                                        </button>
+                                                    </div>
+
+                                                    {signed && anonymous && (
+                                                        <p className="mt-3 text-xs text-emerald-700">
+                                                            Tanda tangan Anda dikirim dengan status anonim.
+                                                        </p>
+                                                    )}
+                                                </article>
                                             );
                                         })}
                                     </div>
+                                ) : (
+                                    <EmptyState
+                                        title="Belum ada petisi"
+                                        description="Petisi publik yang tersedia akan ditampilkan di sini."
+                                    />
+                                )}
+                            </section>
+                        )}
 
-                                    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                                        <span className="text-xs text-slate-400">
-                                            {totalVotes.toLocaleString('id-ID')} suara masuk
-                                        </span>
+                        {/* ================================== */}
+                        {/* POLLING */}
+                        {/* ================================== */}
 
-                                        {hasVoted ? (
-                                            <span className="text-xs font-semibold text-emerald-700">
-                                                <CheckCircle2
-                                                    size={15}
-                                                    className="mr-1 inline"
-                                                />
-                                                Suara berhasil diberikan
-                                            </span>
-                                        ) : (
-                                            <button
-                                                onClick={() => handleVote(poll.id)}
-                                                disabled={
-                                                    selectedOptions[poll.id] === undefined
-                                                }
-                                                className="rounded-xl bg-blue-700 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+                        {activeTab === 'polling' && (
+                            <section className="space-y-5">
+                                <div>
+                                    <h2 className="text-lg font-bold text-slate-800">
+                                        Polling Tematik
+                                    </h2>
+                                    <p className="mt-1 text-sm text-slate-500">
+                                        Sampaikan pendapat Anda melalui polling publik.
+                                    </p>
+                                </div>
+
+                                {polls.length > 0 ? (
+                                    polls.map((poll) => {
+                                        const options = Array.isArray(poll.opsi)
+                                            ? poll.opsi
+                                            : [];
+
+                                        const totalVotes = Number(poll.suara_count || 0);
+                                        const hasVoted = votedPolls.includes(poll.id);
+                                        const results = pollResults[poll.id] || [];
+
+                                        const isExpired =
+                                            poll.berakhir_pada &&
+                                            new Date(poll.berakhir_pada) < new Date();
+
+                                        return (
+                                            <article
+                                                key={poll.id}
+                                                className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6"
                                             >
-                                                Kirim Suara
-                                            </button>
-                                        )}
-                                    </div>
-                                </article>
-                            );
-                        })}
-                    </section>
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <span className="rounded-full bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700">
+                                                        {categoryLabel(poll.kategori)}
+                                                    </span>
+
+                                                    <span className="text-xs text-slate-400">
+                                                        <Clock3
+                                                            size={14}
+                                                            className="mr-1 inline"
+                                                        />
+                                                        Berakhir {formatDate(poll.berakhir_pada)}
+                                                    </span>
+                                                </div>
+
+                                                <h3 className="mt-4 text-base font-bold text-slate-800">
+                                                    {poll.pertanyaan}
+                                                </h3>
+
+                                                <p className="mt-1 text-xs text-slate-500">
+                                                    Pilih salah satu jawaban berikut.
+                                                </p>
+
+                                                <div className="mt-5 space-y-3">
+                                                    {options.map((option, index) => {
+                                                        const result = results.find(
+                                                            (item) => item.pilihan === option
+                                                        );
+
+                                                        const votes = Number(result?.total || 0);
+
+                                                        const percentage = totalVotes > 0
+                                                            ? (votes / totalVotes) * 100
+                                                            : 0;
+
+                                                        return (
+                                                            <button
+                                                                key={`${poll.id}-${index}`}
+                                                                onClick={() => {
+                                                                    if (!hasVoted && !isExpired) {
+                                                                        setSelectedOptions((current) => ({
+                                                                            ...current,
+                                                                            [poll.id]: option,
+                                                                        }));
+                                                                    }
+                                                                }}
+                                                                disabled={hasVoted || isExpired}
+                                                                className={`w-full rounded-xl border p-3 text-left transition ${
+                                                                    selectedOptions[poll.id] === option
+                                                                        ? 'border-blue-500 bg-blue-50'
+                                                                        : 'border-slate-200 hover:border-blue-200'
+                                                                }`}
+                                                            >
+                                                                <div className="flex items-center justify-between gap-3">
+                                                                    <span className="text-sm font-medium text-slate-700">
+                                                                        {option}
+                                                                    </span>
+
+                                                                    {hasVoted && (
+                                                                        <span className="text-xs font-bold text-blue-700">
+                                                                            {Math.round(percentage)}%
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+
+                                                                {hasVoted && (
+                                                                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
+                                                                        <div
+                                                                            className="h-full rounded-full bg-blue-600 transition-all"
+                                                                            style={{
+                                                                                width: `${percentage}%`,
+                                                                            }}
+                                                                        />
+                                                                    </div>
+                                                                )}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+
+                                                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                                                    <span className="text-xs text-slate-400">
+                                                        {formatNumber(totalVotes)} suara masuk
+                                                    </span>
+
+                                                    {hasVoted ? (
+                                                        <span className="text-xs font-semibold text-emerald-700">
+                                                            <CheckCircle2
+                                                                size={15}
+                                                                className="mr-1 inline"
+                                                            />
+                                                            Suara berhasil diberikan
+                                                        </span>
+                                                    ) : isExpired ? (
+                                                        <span className="text-xs font-semibold text-red-600">
+                                                            Polling telah berakhir
+                                                        </span>
+                                                    ) : (
+                                                        <button
+                                                            onClick={() => handleVote(poll)}
+                                                            disabled={
+                                                                !selectedOptions[poll.id] ||
+                                                                actionLoading === `poll-${poll.id}`
+                                                            }
+                                                            className="rounded-xl bg-blue-700 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+                                                        >
+                                                            {actionLoading === `poll-${poll.id}`
+                                                                ? 'Mengirim...'
+                                                                : 'Kirim Suara'}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </article>
+                                        );
+                                    })
+                                ) : (
+                                    <EmptyState
+                                        title="Belum ada polling"
+                                        description="Polling tematik yang tersedia akan ditampilkan di sini."
+                                    />
+                                )}
+                            </section>
+                        )}
+                    </>
                 )}
 
                 {/* FOOTER */}
@@ -736,7 +862,7 @@ export default function InformasiResmi() {
                     >
                         <div className="flex items-center justify-between gap-3">
                             <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
-                                {selectedArticle.category}
+                                {categoryLabel(selectedArticle.kategori)}
                             </span>
 
                             <button
@@ -749,22 +875,24 @@ export default function InformasiResmi() {
                         </div>
 
                         <span className="mt-6 block text-xs font-semibold uppercase tracking-wide text-orange-600">
-                            {selectedArticle.type}
+                            Berita Resmi
                         </span>
 
                         <h2 className="mt-2 text-xl font-bold leading-snug text-slate-800 md:text-2xl">
-                            {selectedArticle.title}
+                            {selectedArticle.judul}
                         </h2>
 
                         <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-400">
-                            <span>{selectedArticle.author}</span>
-                            <span>{selectedArticle.date}</span>
+                            <span>
+                                {selectedArticle.penulis?.nama || 'Redaksi SIKAP'}
+                            </span>
+                            <span>{formatDate(selectedArticle.dibuat_pada)}</span>
                         </div>
 
                         <div className="my-6 border-t border-slate-100" />
 
-                        <p className="text-sm leading-8 text-slate-600">
-                            {selectedArticle.content}
+                        <p className="whitespace-pre-line text-sm leading-8 text-slate-600">
+                            {selectedArticle.isi || 'Belum ada isi informasi.'}
                         </p>
 
                         <button
@@ -780,7 +908,10 @@ export default function InformasiResmi() {
     );
 }
 
+// ==========================================
 // KOMPONEN TAB
+// ==========================================
+
 function TabButton({ active, onClick, icon: Icon, children }) {
     return (
         <button
@@ -797,7 +928,10 @@ function TabButton({ active, onClick, icon: Icon, children }) {
     );
 }
 
-// KOMPONEN KARTU RINGKASAN
+// ==========================================
+// KARTU RINGKASAN
+// ==========================================
+
 function SummaryCard({ label, value, icon: Icon, color }) {
     const colors = {
         blue: 'bg-blue-50 text-blue-700',
@@ -812,34 +946,59 @@ function SummaryCard({ label, value, icon: Icon, color }) {
             </div>
 
             <p className="mt-4 text-xs text-slate-500">{label}</p>
-            <p className="mt-1 text-2xl font-bold text-slate-800">{value}</p>
+            <p className="mt-1 text-2xl font-bold text-slate-800">
+                {formatNumber(value)}
+            </p>
         </div>
     );
 }
 
-// KOMPONEN STATUS PETISI
+// ==========================================
+// STATUS PETISI
+// ==========================================
+
 function StatusBadge({ status }) {
     const styles = {
-        Pengumpulan: 'bg-orange-50 text-orange-700',
-        Terkirim: 'bg-blue-50 text-blue-700',
-        Diterima: 'bg-emerald-50 text-emerald-700',
-        Ditolak: 'bg-red-50 text-red-700',
+        pengumpulan: 'bg-orange-50 text-orange-700',
+        terkirim: 'bg-blue-50 text-blue-700',
+        diterima: 'bg-emerald-50 text-emerald-700',
+        ditolak: 'bg-red-50 text-red-700',
+    };
+
+    const labels = {
+        pengumpulan: 'Pengumpulan',
+        terkirim: 'Terkirim',
+        diterima: 'Diterima',
+        ditolak: 'Ditolak',
     };
 
     return (
-        <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${styles[status] || 'bg-slate-100 text-slate-600'}`}>
-            {status}
+        <span
+            className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                styles[status] || 'bg-slate-100 text-slate-600'
+            }`}
+        >
+            {labels[status] || status}
         </span>
     );
 }
 
-// KOMPONEN KOSONG
+// ==========================================
+// EMPTY STATE
+// ==========================================
+
 function EmptyState({ title, description }) {
     return (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-12 text-center">
             <Newspaper size={32} className="mx-auto text-slate-300" />
-            <h3 className="mt-4 font-semibold text-slate-700">{title}</h3>
-            <p className="mt-1 text-sm text-slate-400">{description}</p>
+
+            <h3 className="mt-4 font-semibold text-slate-700">
+                {title}
+            </h3>
+
+            <p className="mt-1 text-sm text-slate-400">
+                {description}
+            </p>
         </div>
     );
 }

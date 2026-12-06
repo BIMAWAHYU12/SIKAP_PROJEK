@@ -1,122 +1,50 @@
 
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     MessageSquareText,
     Plus,
     Search,
     Heart,
     MessageCircle,
-    Eye,
-    EyeOff,
     Trash2,
-    Pencil,
     X,
     ImagePlus,
     Flag,
-    CheckCircle2,
     Clock3,
     Send,
     FileText,
     Users,
     Megaphone,
-    Filter,
+    RefreshCw,
+    AlertCircle,
 } from 'lucide-react';
 
 import DashboardLayout from '../../layouts/DashboardLayout';
+import api from '../../api/axios';
+import { useAuth } from '../../context/AuthContext';
 
-const kategoriList = [
-    'Pendidikan',
-    'Hukum',
-    'Lingkungan',
-    'Ekonomi',
-    'Fasilitas Umum',
-];
+const API_BASE_URL = (
+    import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api'
+).replace(/\/api\/?$/, '');
 
-const postinganAwal = [
-    {
-        id: 1,
-        nama: 'Bima Warga',
-        peran: 'user',
-        kategori: 'Fasilitas Umum',
-        waktu: '10 menit lalu',
-        isi: 'Mohon perhatian pemerintah setempat. Kondisi jalan di sekitar lingkungan kami mulai rusak dan membahayakan pengendara, terutama saat hujan.',
-        likes: 24,
-        komentar: 8,
-        dilaporkan: true,
-        laporan: 2,
-        status: 'aktif',
-        foto: '',
-    },
-    {
-        id: 2,
-        nama: 'Siti Rahma',
-        peran: 'user',
-        kategori: 'Pendidikan',
-        waktu: '1 jam lalu',
-        isi: 'Semoga program bantuan pendidikan untuk masyarakat bisa diperluas agar semakin banyak pelajar yang mendapatkan kesempatan belajar.',
-        likes: 35,
-        komentar: 12,
-        dilaporkan: false,
-        laporan: 0,
-        status: 'aktif',
-        foto: '',
-    },
-    {
-        id: 3,
-        nama: 'Andi Pratama',
-        peran: 'user',
-        kategori: 'Lingkungan',
-        waktu: '3 jam lalu',
-        isi: 'Tumpukan sampah di sekitar area pasar perlu segera ditangani. Mari kita jaga kebersihan lingkungan bersama.',
-        likes: 18,
-        komentar: 5,
-        dilaporkan: true,
-        laporan: 1,
-        status: 'aktif',
-        foto: '',
-    },
-    {
-        id: 4,
-        nama: 'Admin SIKAP',
-        peran: 'admin',
-        kategori: 'Informasi Umum',
-        waktu: 'Kemarin',
-        isi: 'Selamat datang di ruang diskusi SIKAP. Sampaikan aspirasi, kritik, dan saran dengan bahasa yang santun dan bertanggung jawab.',
-        likes: 52,
-        komentar: 14,
-        dilaporkan: false,
-        laporan: 0,
-        status: 'aktif',
-        foto: '',
-    },
-];
+const formatTanggal = (tanggal) => {
+    if (!tanggal) return '-';
 
-const formatTanggal = () =>
-    new Date().toLocaleDateString('id-ID', {
+    return new Date(tanggal).toLocaleString('id-ID', {
         day: 'numeric',
         month: 'long',
         year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
     });
+};
 
-function StatusBadge({ status }) {
-    const styles = {
-        aktif: 'bg-green-50 text-green-700',
-        disembunyikan: 'bg-amber-50 text-amber-700',
-        dihapus: 'bg-red-50 text-red-700',
-    };
+const getFotoUrl = (foto) => {
+    if (!foto) return '';
+    if (foto.startsWith('http')) return foto;
 
-    const labels = {
-        aktif: 'Aktif',
-        disembunyikan: 'Disembunyikan',
-        dihapus: 'Dihapus',
-    };
-
-    return (
-        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${styles[status] || styles.aktif}`}>
-            {labels[status] || status}
-        </span>
-    );
-}
+    return `${API_BASE_URL}/storage/${foto}`;
+};
 
 function StatCard({ icon: Icon, label, value, color }) {
     return (
@@ -128,6 +56,7 @@ function StatCard({ icon: Icon, label, value, color }) {
                         {value}
                     </h3>
                 </div>
+
                 <div className={`rounded-xl p-3 ${color}`}>
                     <Icon size={23} />
                 </div>
@@ -136,67 +65,129 @@ function StatCard({ icon: Icon, label, value, color }) {
     );
 }
 
+function StatusBadge({ jumlah }) {
+    return jumlah > 0 ? (
+        <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-600">
+            {jumlah} Laporan
+        </span>
+    ) : (
+        <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-700">
+            Tidak Dilaporkan
+        </span>
+    );
+}
+
 export default function MediaSosialAdmin() {
+    const { user } = useAuth();
+
     const [activeTab, setActiveTab] = useState('saya');
-    const [postingan, setPostingan] = useState(postinganAwal);
+
+    const [postinganAdmin, setPostinganAdmin] = useState([]);
+    const [postinganWarga, setPostinganWarga] = useState([]);
+    const [laporan, setLaporan] = useState([]);
 
     const [search, setSearch] = useState('');
-    const [filterKategori, setFilterKategori] = useState('Semua Kategori');
-    const [filterStatus, setFilterStatus] = useState('Semua Status');
+    const [filterLaporan, setFilterLaporan] = useState('semua');
+
+    const [loading, setLoading] = useState(true);
+    const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState('');
 
     const [showForm, setShowForm] = useState(false);
-    const [editingId, setEditingId] = useState(null);
-
     const [form, setForm] = useState({
-        kategori: 'Pendidikan',
         isi: '',
-        foto: '',
+        foto: null,
     });
 
     const [previewFoto, setPreviewFoto] = useState('');
     const fileInputRef = useRef(null);
 
-    const postinganSaya = postingan.filter(
-        (item) => item.peran === 'admin'
-    );
+    const loadData = useCallback(async () => {
+        setLoading(true);
+        setError('');
 
-    const postinganWarga = postingan.filter(
-        (item) => item.peran === 'user'
-    );
+        try {
+            const [adminResponse, wargaResponse, laporanResponse] =
+                await Promise.all([
+                    api.get('/postingan', {
+                        params: { jenis: 'live_update' },
+                    }),
+                    api.get('/postingan', {
+                        params: { jenis: 'aspirasi' },
+                    }),
+                    api.get('/laporan'),
+                ]);
 
-    const jumlahLaporan = postinganWarga.filter(
-        (item) => item.dilaporkan
+            setPostinganAdmin(adminResponse.data.data || []);
+            setPostinganWarga(wargaResponse.data.data || []);
+            setLaporan(laporanResponse.data.data || []);
+        } catch (err) {
+            console.error('Gagal mengambil data media sosial:', err);
+
+            setError(
+                err.response?.data?.message ||
+                'Gagal mengambil data media sosial. Periksa koneksi backend dan hak akses akun.'
+            );
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadData();
+    }, [loadData]);
+
+    // Postingan yang dibuat oleh akun admin yang sedang login
+    const postinganSaya = useMemo(() => {
+        return postinganAdmin.filter(
+            (item) => Number(item.pengguna_id) === Number(user?.id)
+        );
+    }, [postinganAdmin, user]);
+
+    // Hitung jumlah laporan untuk setiap postingan
+    const jumlahLaporan = useMemo(() => {
+        return laporan.reduce((hasil, item) => {
+            if (item.postingan_id) {
+                hasil[item.postingan_id] =
+                    (hasil[item.postingan_id] || 0) + 1;
+            }
+
+            return hasil;
+        }, {});
+    }, [laporan]);
+
+    const jumlahPostinganDilaporkan = Object.keys(
+        jumlahLaporan
     ).length;
 
     const postinganDitampilkan = useMemo(() => {
         let data =
-            activeTab === 'saya' ? postinganSaya : postinganWarga;
+            activeTab === 'saya'
+                ? postinganSaya
+                : postinganWarga;
 
         if (search.trim()) {
             const keyword = search.toLowerCase();
 
-            data = data.filter(
-                (item) =>
-                    item.isi.toLowerCase().includes(keyword) ||
-                    item.nama.toLowerCase().includes(keyword) ||
-                    item.kategori.toLowerCase().includes(keyword)
-            );
-        }
+            data = data.filter((item) => {
+                const nama = item.penulis?.nama || '';
+                const isi = item.isi || '';
 
-        if (filterKategori !== 'Semua Kategori') {
-            data = data.filter(
-                (item) => item.kategori === filterKategori
-            );
+                return (
+                    isi.toLowerCase().includes(keyword) ||
+                    nama.toLowerCase().includes(keyword)
+                );
+            });
         }
 
         if (activeTab === 'moderasi') {
-            if (filterStatus === 'Dilaporkan') {
-                data = data.filter((item) => item.dilaporkan);
-            } else if (filterStatus === 'Aktif') {
-                data = data.filter((item) => item.status === 'aktif');
-            } else if (filterStatus === 'Disembunyikan') {
+            if (filterLaporan === 'dilaporkan') {
                 data = data.filter(
-                    (item) => item.status === 'disembunyikan'
+                    (item) => jumlahLaporan[item.id] > 0
+                );
+            } else if (filterLaporan === 'tidak_dilaporkan') {
+                data = data.filter(
+                    (item) => !jumlahLaporan[item.id]
                 );
             }
         }
@@ -204,38 +195,34 @@ export default function MediaSosialAdmin() {
         return data;
     }, [
         activeTab,
-        postingan,
+        postinganSaya,
+        postinganWarga,
         search,
-        filterKategori,
-        filterStatus,
+        filterLaporan,
+        jumlahLaporan,
     ]);
 
     const bukaFormTambah = () => {
-        setEditingId(null);
         setForm({
-            kategori: 'Pendidikan',
             isi: '',
-            foto: '',
+            foto: null,
         });
-        setPreviewFoto('');
-        setShowForm(true);
-    };
 
-    const bukaFormEdit = (item) => {
-        setEditingId(item.id);
-        setForm({
-            kategori: item.kategori,
-            isi: item.isi,
-            foto: item.foto || '',
-        });
-        setPreviewFoto(item.foto || '');
+        setPreviewFoto('');
         setShowForm(true);
     };
 
     const tutupForm = () => {
         setShowForm(false);
-        setEditingId(null);
+        setForm({
+            isi: '',
+            foto: null,
+        });
         setPreviewFoto('');
+
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
     };
 
     const handleFoto = (event) => {
@@ -245,30 +232,26 @@ export default function MediaSosialAdmin() {
 
         if (!file.type.startsWith('image/')) {
             alert('File harus berupa gambar.');
-            return;
-        }
-
-        if (file.size > 5 * 1024 * 1024) {
-            alert('Ukuran foto maksimal 5 MB.');
             event.target.value = '';
             return;
         }
 
-        const reader = new FileReader();
+        // Backend membatasi foto maksimal 2 MB
+        if (file.size > 2 * 1024 * 1024) {
+            alert('Ukuran foto maksimal 2 MB.');
+            event.target.value = '';
+            return;
+        }
 
-        reader.onloadend = () => {
-            const result = reader.result;
-            setPreviewFoto(result);
-            setForm((prev) => ({
-                ...prev,
-                foto: result,
-            }));
-        };
+        setForm((prev) => ({
+            ...prev,
+            foto: file,
+        }));
 
-        reader.readAsDataURL(file);
+        setPreviewFoto(URL.createObjectURL(file));
     };
 
-    const simpanPostingan = (event) => {
+    const simpanPostingan = async (event) => {
         event.preventDefault();
 
         if (!form.isi.trim()) {
@@ -276,93 +259,62 @@ export default function MediaSosialAdmin() {
             return;
         }
 
-        if (editingId) {
-            setPostingan((prev) =>
-                prev.map((item) =>
-                    item.id === editingId
-                        ? {
-                              ...item,
-                              kategori: form.kategori,
-                              isi: form.isi.trim(),
-                              foto: form.foto,
-                          }
-                        : item
-                )
+        setSubmitting(true);
+        setError('');
+
+        try {
+            const formData = new FormData();
+
+            formData.append('jenis', 'live_update');
+            formData.append('isi', form.isi.trim());
+
+            if (form.foto) {
+                formData.append('foto', form.foto);
+            }
+
+            await api.post('/postingan', formData, {
+                headers: {
+                    'Content-Type': 'multipart/form-data',
+                },
+            });
+
+            tutupForm();
+            await loadData();
+        } catch (err) {
+            console.error('Gagal membuat postingan:', err);
+
+            setError(
+                err.response?.data?.message ||
+                'Postingan gagal diterbitkan.'
             );
-        } else {
-            const postinganBaru = {
-                id: Date.now(),
-                nama: 'Admin SIKAP',
-                peran: 'admin',
-                kategori: form.kategori,
-                waktu: 'Baru saja',
-                isi: form.isi.trim(),
-                likes: 0,
-                komentar: 0,
-                dilaporkan: false,
-                laporan: 0,
-                status: 'aktif',
-                foto: form.foto,
-            };
-
-            setPostingan((prev) => [
-                postinganBaru,
-                ...prev,
-            ]);
+        } finally {
+            setSubmitting(false);
         }
-
-        tutupForm();
     };
 
-    const hapusPostinganSaya = (id) => {
+    const hapusPostingan = async (id) => {
         const yakin = window.confirm(
-            'Yakin ingin menghapus postingan ini?'
+            'Yakin ingin menghapus postingan ini? Postingan akan dihapus dari database.'
         );
 
         if (!yakin) return;
 
-        setPostingan((prev) =>
-            prev.filter((item) => item.id !== id)
-        );
+        try {
+            await api.delete(`/postingan/${id}`);
+            await loadData();
+        } catch (err) {
+            console.error('Gagal menghapus postingan:', err);
+
+            setError(
+                err.response?.data?.message ||
+                'Postingan gagal dihapus.'
+            );
+        }
     };
 
-    const ubahStatusModerasi = (id, status) => {
-        setPostingan((prev) =>
-            prev.map((item) =>
-                item.id === id
-                    ? { ...item, status }
-                    : item
-            )
-        );
-    };
-
-    const hapusPostinganWarga = (id) => {
-        const yakin = window.confirm(
-            'Yakin ingin menghapus postingan warga ini?'
-        );
-
-        if (!yakin) return;
-
-        setPostingan((prev) =>
-            prev.map((item) =>
-                item.id === id
-                    ? { ...item, status: 'dihapus' }
-                    : item
-            )
-        );
-    };
-
-    const tandaiLaporanSelesai = (id) => {
-        setPostingan((prev) =>
-            prev.map((item) =>
-                item.id === id
-                    ? {
-                          ...item,
-                          dilaporkan: false,
-                          laporan: 0,
-                      }
-                    : item
-            )
+    const laporanUntukPostingan = (id) => {
+        return laporan.filter(
+            (item) => Number(item.postingan_id) === Number(id)
         );
     };
 
@@ -379,33 +331,66 @@ export default function MediaSosialAdmin() {
                         <h2 className="text-xl font-bold text-gray-800">
                             Media Sosial SIKAP
                         </h2>
+
                         <p className="mt-1 text-sm text-gray-500">
-                            Buat informasi publik dan kelola diskusi warga.
+                            Buat pembaruan informasi dan pantau aspirasi warga.
                         </p>
                     </div>
 
-                    <button
-                        onClick={bukaFormTambah}
-                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-orange-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-orange-600"
-                    >
-                        <Plus size={18} />
-                        Buat Postingan
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                        <button
+                            onClick={loadData}
+                            disabled={loading}
+                            className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                        >
+                            <RefreshCw
+                                size={17}
+                                className={loading ? 'animate-spin' : ''}
+                            />
+                            Muat Ulang
+                        </button>
+
+                        <button
+                            onClick={bukaFormTambah}
+                            className="inline-flex items-center justify-center gap-2 rounded-lg bg-orange-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-orange-600"
+                        >
+                            <Plus size={18} />
+                            Buat Postingan
+                        </button>
+                    </div>
                 </div>
+
+                {/* ERROR */}
+                {error && (
+                    <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                        <AlertCircle size={19} className="mt-0.5 shrink-0" />
+
+                        <div className="flex-1">
+                            {error}
+                        </div>
+
+                        <button
+                            onClick={() => setError('')}
+                            className="text-red-500 hover:text-red-700"
+                        >
+                            <X size={18} />
+                        </button>
+                    </div>
+                )}
 
                 {/* STATISTIK */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     <StatCard
                         icon={FileText}
                         label="Total Postingan"
-                        value={postingan.length}
+                        value={postinganAdmin.length + postinganWarga.length}
                         color="bg-blue-50 text-blue-600"
                     />
 
                     <StatCard
                         icon={Megaphone}
                         label="Postingan Admin"
-                        value={postinganSaya.length}
+                        value={postinganAdmin.length}
                         color="bg-orange-50 text-orange-600"
                     />
 
@@ -419,7 +404,7 @@ export default function MediaSosialAdmin() {
                     <StatCard
                         icon={Flag}
                         label="Perlu Ditinjau"
-                        value={jumlahLaporan}
+                        value={jumlahPostinganDilaporkan}
                         color="bg-red-50 text-red-600"
                     />
                 </div>
@@ -430,8 +415,7 @@ export default function MediaSosialAdmin() {
                         onClick={() => {
                             setActiveTab('saya');
                             setSearch('');
-                            setFilterKategori('Semua Kategori');
-                            setFilterStatus('Semua Status');
+                            setFilterLaporan('semua');
                         }}
                         className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${
                             activeTab === 'saya'
@@ -447,8 +431,7 @@ export default function MediaSosialAdmin() {
                         onClick={() => {
                             setActiveTab('moderasi');
                             setSearch('');
-                            setFilterKategori('Semua Kategori');
-                            setFilterStatus('Semua Status');
+                            setFilterLaporan('semua');
                         }}
                         className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${
                             activeTab === 'moderasi'
@@ -458,66 +441,43 @@ export default function MediaSosialAdmin() {
                     >
                         <Users size={17} />
                         Moderasi Postingan
-                        {jumlahLaporan > 0 && (
+
+                        {jumlahPostinganDilaporkan > 0 && (
                             <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-600">
-                                {jumlahLaporan}
+                                {jumlahPostinganDilaporkan}
                             </span>
                         )}
                     </button>
                 </div>
 
                 {/* FILTER */}
-                <div className="flex flex-col gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm lg:flex-row">
+                <div className="flex flex-col gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:flex-row">
                     <div className="relative flex-1">
                         <Search
                             size={18}
                             className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
                         />
+
                         <input
                             type="text"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Cari postingan, nama, atau kategori..."
+                            placeholder="Cari isi postingan atau nama pengguna..."
                             className="w-full rounded-lg border border-gray-200 py-3 pl-10 pr-4 text-sm outline-none transition focus:border-blue-500"
                         />
                     </div>
 
-                    <div className="flex flex-col gap-3 sm:flex-row">
+                    {activeTab === 'moderasi' && (
                         <select
-                            value={filterKategori}
-                            onChange={(e) =>
-                                setFilterKategori(e.target.value)
-                            }
-                            className="rounded-lg border border-gray-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500"
+                            value={filterLaporan}
+                            onChange={(e) => setFilterLaporan(e.target.value)}
+                            className="rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-blue-500"
                         >
-                            <option>Semua Kategori</option>
-                            {kategoriList.map((kategori) => (
-                                <option key={kategori} value={kategori}>
-                                    {kategori}
-                                </option>
-                            ))}
-                            {activeTab === 'moderasi' && (
-                                <option value="Informasi Umum">
-                                    Informasi Umum
-                                </option>
-                            )}
+                            <option value="semua">Semua Postingan</option>
+                            <option value="dilaporkan">Memiliki Laporan</option>
+                            <option value="tidak_dilaporkan">Tanpa Laporan</option>
                         </select>
-
-                        {activeTab === 'moderasi' && (
-                            <select
-                                value={filterStatus}
-                                onChange={(e) =>
-                                    setFilterStatus(e.target.value)
-                                }
-                                className="rounded-lg border border-gray-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-500"
-                            >
-                                <option>Semua Status</option>
-                                <option>Dilaporkan</option>
-                                <option>Aktif</option>
-                                <option>Disembunyikan</option>
-                            </select>
-                        )}
-                    </div>
+                    )}
                 </div>
 
                 {/* DAFTAR POSTINGAN */}
@@ -534,19 +494,32 @@ export default function MediaSosialAdmin() {
                         </span>
                     </div>
 
-                    {postinganDitampilkan.length === 0 ? (
+                    {loading ? (
+                        <div className="rounded-xl border border-gray-100 bg-white py-16 text-center">
+                            <RefreshCw
+                                size={30}
+                                className="mx-auto animate-spin text-blue-600"
+                            />
+
+                            <p className="mt-3 text-sm text-gray-500">
+                                Memuat data postingan...
+                            </p>
+                        </div>
+                    ) : postinganDitampilkan.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-gray-300 bg-white py-16 text-center">
                             <MessageSquareText
                                 size={38}
                                 className="mx-auto text-gray-300"
                             />
+
                             <h3 className="mt-3 font-semibold text-gray-700">
                                 Belum ada postingan
                             </h3>
+
                             <p className="mt-1 text-sm text-gray-500">
                                 {activeTab === 'saya'
-                                    ? 'Mulai buat postingan informasi untuk warga.'
-                                    : 'Tidak ada postingan yang sesuai dengan filter.'}
+                                    ? 'Postingan yang lu buat akan muncul di sini.'
+                                    : 'Tidak ada postingan warga yang sesuai dengan filter.'}
                             </p>
 
                             {activeTab === 'saya' && (
@@ -559,170 +532,129 @@ export default function MediaSosialAdmin() {
                             )}
                         </div>
                     ) : (
-                        postinganDitampilkan.map((item) => (
-                            <article
-                                key={item.id}
-                                className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm"
-                            >
-                                <div className="p-5">
-                                    {/* IDENTITAS */}
-                                    <div className="flex flex-wrap items-start justify-between gap-3">
-                                        <div className="flex items-center gap-3">
-                                            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-100 font-bold text-blue-700">
-                                                {item.nama.charAt(0)}
-                                            </div>
+                        postinganDitampilkan.map((item) => {
+                            const nama = item.penulis?.nama || 'Pengguna SIKAP';
+                            const daftarLaporan =
+                                activeTab === 'moderasi'
+                                    ? laporanUntukPostingan(item.id)
+                                    : [];
 
-                                            <div>
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <h4 className="font-semibold text-gray-800">
-                                                        {item.nama}
-                                                    </h4>
+                            return (
+                                <article
+                                    key={item.id}
+                                    className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm"
+                                >
+                                    <div className="p-5">
 
-                                                    {item.peran === 'admin' && (
-                                                        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700">
-                                                            Admin
-                                                        </span>
-                                                    )}
+                                        {/* IDENTITAS */}
+                                        <div className="flex flex-wrap items-start justify-between gap-3">
+                                            <div className="flex items-center gap-3">
+                                                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-100 font-bold text-blue-700">
+                                                    {nama.charAt(0).toUpperCase()}
                                                 </div>
 
-                                                <p className="mt-0.5 text-xs text-gray-400">
-                                                    {item.waktu}
-                                                </p>
+                                                <div>
+                                                    <h4 className="font-semibold text-gray-800">
+                                                        {nama}
+                                                    </h4>
+
+                                                    <p className="mt-0.5 flex items-center gap-1 text-xs text-gray-400">
+                                                        <Clock3 size={13} />
+                                                        {formatTanggal(item.dibuat_pada)}
+                                                    </p>
+                                                </div>
                                             </div>
+
+                                            {activeTab === 'moderasi' ? (
+                                                <StatusBadge
+                                                    jumlah={daftarLaporan.length}
+                                                />
+                                            ) : (
+                                                <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+                                                    Postingan Admin
+                                                </span>
+                                            )}
                                         </div>
 
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-                                                {item.kategori}
+                                        {/* ISI */}
+                                        <p className="mt-4 whitespace-pre-line text-sm leading-7 text-gray-700">
+                                            {item.isi}
+                                        </p>
+
+                                        {item.foto && (
+                                            <img
+                                                src={getFotoUrl(item.foto)}
+                                                alt="Lampiran postingan"
+                                                className="mt-4 max-h-96 w-full rounded-lg object-cover"
+                                            />
+                                        )}
+
+                                        {/* INTERAKSI */}
+                                        <div className="mt-5 flex flex-wrap items-center gap-5 border-t border-gray-100 pt-4 text-sm text-gray-500">
+                                            <span className="inline-flex items-center gap-2">
+                                                <Heart size={17} />
+                                                {item.upvotes_count || 0} Suka
+                                            </span>
+
+                                            <span className="inline-flex items-center gap-2">
+                                                <MessageCircle size={17} />
+                                                {item.komentar_count || 0} Komentar
                                             </span>
 
                                             {activeTab === 'moderasi' && (
-                                                <StatusBadge status={item.status} />
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    {/* ISI */}
-                                    <p className="mt-4 whitespace-pre-line text-sm leading-7 text-gray-700">
-                                        {item.isi}
-                                    </p>
-
-                                    {item.foto && (
-                                        <img
-                                            src={item.foto}
-                                            alt="Lampiran postingan"
-                                            className="mt-4 max-h-80 w-full rounded-lg object-cover"
-                                        />
-                                    )}
-
-                                    {/* INTERAKSI */}
-                                    <div className="mt-5 flex flex-wrap items-center gap-5 border-t border-gray-100 pt-4 text-sm text-gray-500">
-                                        <span className="inline-flex items-center gap-2">
-                                            <Heart size={17} />
-                                            {item.likes} Suka
-                                        </span>
-
-                                        <span className="inline-flex items-center gap-2">
-                                            <MessageCircle size={17} />
-                                            {item.komentar} Komentar
-                                        </span>
-
-                                        {activeTab === 'moderasi' &&
-                                            item.dilaporkan && (
-                                                <span className="inline-flex items-center gap-2 font-semibold text-red-600">
+                                                <span className="inline-flex items-center gap-2">
                                                     <Flag size={16} />
-                                                    {item.laporan} Laporan
+                                                    {daftarLaporan.length} Laporan
                                                 </span>
                                             )}
+                                        </div>
+
+                                        {/* DETAIL LAPORAN */}
+                                        {activeTab === 'moderasi' &&
+                                            daftarLaporan.length > 0 && (
+                                                <div className="mt-4 rounded-lg border border-red-100 bg-red-50/50 p-4">
+                                                    <h5 className="mb-3 flex items-center gap-2 text-sm font-semibold text-red-700">
+                                                        <Flag size={16} />
+                                                        Detail Laporan
+                                                    </h5>
+
+                                                    <div className="space-y-3">
+                                                        {daftarLaporan.map((lapor) => (
+                                                            <div
+                                                                key={lapor.id}
+                                                                className="border-b border-red-100 pb-3 last:border-0 last:pb-0"
+                                                            >
+                                                                <p className="text-sm font-semibold text-gray-700">
+                                                                    {lapor.pelapor?.nama || 'Pengguna'}
+                                                                </p>
+
+                                                                <p className="mt-1 text-sm text-gray-600">
+                                                                    {lapor.alasan}
+                                                                </p>
+
+                                                                <p className="mt-1 text-xs text-gray-400">
+                                                                    {formatTanggal(lapor.dibuat_pada)}
+                                                                </p>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                        {/* AKSI */}
+                                        <div className="mt-4 flex justify-end">
+                                            <button
+                                                onClick={() => hapusPostingan(item.id)}
+                                                className="inline-flex items-center gap-2 rounded-lg border border-red-100 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
+                                            >
+                                                <Trash2 size={15} />
+                                                Hapus Postingan
+                                            </button>
+                                        </div>
                                     </div>
-
-                                    {/* AKSI ADMIN */}
-                                    <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-                                        {activeTab === 'saya' ? (
-                                            <>
-                                                <button
-                                                    onClick={() =>
-                                                        bukaFormEdit(item)
-                                                    }
-                                                    className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50"
-                                                >
-                                                    <Pencil size={15} />
-                                                    Edit
-                                                </button>
-
-                                                <button
-                                                    onClick={() =>
-                                                        hapusPostinganSaya(item.id)
-                                                    }
-                                                    className="inline-flex items-center gap-2 rounded-lg border border-red-100 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
-                                                >
-                                                    <Trash2 size={15} />
-                                                    Hapus
-                                                </button>
-                                            </>
-                                        ) : (
-                                            <>
-                                                {item.dilaporkan && (
-                                                    <button
-                                                        onClick={() =>
-                                                            tandaiLaporanSelesai(
-                                                                item.id
-                                                            )
-                                                        }
-                                                        className="inline-flex items-center gap-2 rounded-lg border border-green-200 px-3 py-2 text-xs font-semibold text-green-700 hover:bg-green-50"
-                                                    >
-                                                        <CheckCircle2 size={15} />
-                                                        Selesaikan Laporan
-                                                    </button>
-                                                )}
-
-                                                {item.status === 'aktif' ? (
-                                                    <button
-                                                        onClick={() =>
-                                                            ubahStatusModerasi(
-                                                                item.id,
-                                                                'disembunyikan'
-                                                            )
-                                                        }
-                                                        className="inline-flex items-center gap-2 rounded-lg border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50"
-                                                    >
-                                                        <EyeOff size={15} />
-                                                        Sembunyikan
-                                                    </button>
-                                                ) : item.status === 'disembunyikan' ? (
-                                                    <button
-                                                        onClick={() =>
-                                                            ubahStatusModerasi(
-                                                                item.id,
-                                                                'aktif'
-                                                            )
-                                                        }
-                                                        className="inline-flex items-center gap-2 rounded-lg border border-green-200 px-3 py-2 text-xs font-semibold text-green-700 hover:bg-green-50"
-                                                    >
-                                                        <Eye size={15} />
-                                                        Pulihkan
-                                                    </button>
-                                                ) : null}
-
-                                                {item.status !== 'dihapus' && (
-                                                    <button
-                                                        onClick={() =>
-                                                            hapusPostinganWarga(
-                                                                item.id
-                                                            )
-                                                        }
-                                                        className="inline-flex items-center gap-2 rounded-lg border border-red-100 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
-                                                    >
-                                                        <Trash2 size={15} />
-                                                        Hapus
-                                                    </button>
-                                                )}
-                                            </>
-                                        )}
-                                    </div>
-                                </div>
-                            </article>
-                        ))
+                                </article>
+                            );
+                        })
                     )}
                 </div>
 
@@ -730,13 +662,13 @@ export default function MediaSosialAdmin() {
                 {showForm && (
                     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
                         <div className="my-auto w-full max-w-2xl rounded-2xl bg-white shadow-xl">
+
                             <div className="flex items-center justify-between border-b border-gray-100 p-5">
                                 <div>
                                     <h3 className="text-lg font-bold text-gray-800">
-                                        {editingId
-                                            ? 'Edit Postingan'
-                                            : 'Buat Postingan Baru'}
+                                        Buat Postingan Baru
                                     </h3>
+
                                     <p className="mt-1 text-sm text-gray-500">
                                         Posting sebagai Admin SIKAP
                                     </p>
@@ -756,35 +688,6 @@ export default function MediaSosialAdmin() {
                             >
                                 <div>
                                     <label className="mb-2 block text-sm font-semibold text-gray-700">
-                                        Kategori Postingan
-                                    </label>
-
-                                    <select
-                                        value={form.kategori}
-                                        onChange={(e) =>
-                                            setForm((prev) => ({
-                                                ...prev,
-                                                kategori: e.target.value,
-                                            }))
-                                        }
-                                        className="w-full rounded-lg border border-gray-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
-                                    >
-                                        {kategoriList.map((kategori) => (
-                                            <option
-                                                key={kategori}
-                                                value={kategori}
-                                            >
-                                                {kategori}
-                                            </option>
-                                        ))}
-                                        <option value="Informasi Umum">
-                                            Informasi Umum
-                                        </option>
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label className="mb-2 block text-sm font-semibold text-gray-700">
                                         Isi Postingan
                                     </label>
 
@@ -797,9 +700,11 @@ export default function MediaSosialAdmin() {
                                                 isi: e.target.value,
                                             }))
                                         }
-                                        placeholder="Tuliskan informasi atau pesan yang ingin disampaikan kepada warga..."
+                                        placeholder="Tuliskan informasi atau pembaruan kegiatan yang ingin disampaikan kepada warga..."
                                         className="w-full resize-y rounded-lg border border-gray-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
+                                        required
                                     />
+
                                     <p className="mt-1 text-right text-xs text-gray-400">
                                         {form.isi.length} karakter
                                     </p>
@@ -807,13 +712,13 @@ export default function MediaSosialAdmin() {
 
                                 <div>
                                     <label className="mb-2 block text-sm font-semibold text-gray-700">
-                                        Lampiran Foto
+                                        Lampiran Foto (Opsional)
                                     </label>
 
                                     <input
                                         ref={fileInputRef}
                                         type="file"
-                                        accept="image/*"
+                                        accept="image/jpeg,image/png,image/jpg,image/webp"
                                         onChange={handleFoto}
                                         className="hidden"
                                     />
@@ -832,8 +737,9 @@ export default function MediaSosialAdmin() {
                                                     setPreviewFoto('');
                                                     setForm((prev) => ({
                                                         ...prev,
-                                                        foto: '',
+                                                        foto: null,
                                                     }));
+
                                                     if (fileInputRef.current) {
                                                         fileInputRef.current.value = '';
                                                     }
@@ -852,11 +758,13 @@ export default function MediaSosialAdmin() {
                                             className="flex w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-300 px-4 py-8 text-gray-500 transition hover:border-blue-400 hover:bg-blue-50/40"
                                         >
                                             <ImagePlus size={30} />
+
                                             <span className="mt-2 text-sm font-semibold">
                                                 Tambahkan Foto
                                             </span>
+
                                             <span className="mt-1 text-xs">
-                                                Format gambar, maksimal 5 MB
+                                                JPG, PNG, atau WEBP · Maksimal 2 MB
                                             </span>
                                         </button>
                                     )}
@@ -866,6 +774,7 @@ export default function MediaSosialAdmin() {
                                     <button
                                         type="button"
                                         onClick={tutupForm}
+                                        disabled={submitting}
                                         className="rounded-lg border border-gray-200 px-5 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50"
                                     >
                                         Batal
@@ -873,11 +782,12 @@ export default function MediaSosialAdmin() {
 
                                     <button
                                         type="submit"
-                                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-orange-500 px-5 py-3 text-sm font-semibold text-white hover:bg-orange-600"
+                                        disabled={submitting}
+                                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-orange-500 px-5 py-3 text-sm font-semibold text-white hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-60"
                                     >
                                         <Send size={16} />
-                                        {editingId
-                                            ? 'Simpan Perubahan'
+                                        {submitting
+                                            ? 'Menerbitkan...'
                                             : 'Terbitkan Postingan'}
                                     </button>
                                 </div>

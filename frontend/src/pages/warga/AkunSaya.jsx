@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
     UserRound,
     Mail,
@@ -13,78 +13,22 @@ import {
     Bell,
     Eye,
     EyeOff,
-    Pencil,
     CalendarDays,
     MessageSquare,
-    CheckCircle2,
     Clock3,
-    ChevronRight,
     Save,
     Shield,
     KeyRound,
+    RefreshCw,
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
+import api from '../../api/axios';
 import DashboardLayout from '../../layouts/DashboardLayout';
 
-const riwayatAwal = {
-    postingan: [
-        {
-            id: 1,
-            judul: 'Perbaikan fasilitas penerangan jalan',
-            kategori: 'Fasilitas Umum',
-            tanggal: '25 November 2026',
-            status: 'Dipublikasikan',
-        },
-        {
-            id: 2,
-            judul: 'Usulan penambahan tempat sampah',
-            kategori: 'Lingkungan',
-            tanggal: '20 November 2026',
-            status: 'Dipublikasikan',
-        },
-    ],
-    petisi: [
-        {
-            id: 1,
-            judul: 'Peningkatan fasilitas transportasi umum',
-            tanggal: '22 November 2026',
-            status: 'Berlangsung',
-        },
-        {
-            id: 2,
-            judul: 'Penyediaan ruang terbuka hijau',
-            tanggal: '15 November 2026',
-            status: 'Tercapai',
-        },
-    ],
-    polling: [
-        {
-            id: 1,
-            judul: 'Prioritas pembangunan fasilitas publik',
-            tanggal: '24 November 2026',
-        },
-        {
-            id: 2,
-            judul: 'Evaluasi pelayanan masyarakat',
-            tanggal: '12 November 2026',
-        },
-    ],
-    bookmark: [
-        {
-            id: 1,
-            judul: 'Informasi kebijakan pelayanan publik',
-            kategori: 'Pendidikan',
-            tanggal: '26 November 2026',
-        },
-        {
-            id: 2,
-            judul: 'Program pengembangan lingkungan masyarakat',
-            kategori: 'Lingkungan',
-            tanggal: '18 November 2026',
-        },
-    ],
-};
+// ==========================================
+// KONFIGURASI RIWAYAT
+// ==========================================
 
 const menuRiwayat = [
     { id: 'postingan', label: 'Postingan Saya', icon: FileText },
@@ -93,9 +37,41 @@ const menuRiwayat = [
     { id: 'bookmark', label: 'Artikel Tersimpan', icon: Bookmark },
 ];
 
+const formatTanggal = (tanggal) => {
+    if (!tanggal) return '-';
+
+    const date = new Date(tanggal);
+
+    if (Number.isNaN(date.getTime())) return '-';
+
+    return date.toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    });
+};
+
+const getErrorMessage = (error) => {
+    const errors = error.response?.data?.errors;
+
+    if (errors) {
+        const firstError = Object.values(errors)[0];
+        if (Array.isArray(firstError)) return firstError[0];
+    }
+
+    return (
+        error.response?.data?.message ||
+        'Terjadi kesalahan. Silakan coba kembali.'
+    );
+};
+
+// ==========================================
+// KOMPONEN STATUS
+// ==========================================
+
 function StatusBadge({ status }) {
     const style =
-        status === 'Tercapai'
+        status === 'Tercapai' || status === 'Dipublikasikan'
             ? 'bg-emerald-50 text-emerald-700'
             : status === 'Berlangsung'
                 ? 'bg-blue-50 text-blue-700'
@@ -108,9 +84,19 @@ function StatusBadge({ status }) {
     );
 }
 
+// ==========================================
+// KARTU PROFIL
+// ==========================================
+
 function ProfileCard({ user }) {
     const nama = user?.nama || 'Pengguna SIKAP';
     const email = user?.email || '-';
+
+    const roleLabel = {
+        user: 'Warga',
+        admin: 'Admin',
+        super_admin: 'Super Admin',
+    };
 
     return (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
@@ -133,9 +119,9 @@ function ProfileCard({ user }) {
                         </div>
                     </div>
 
-                    <span className="mb-1 inline-flex items-center gap-2 rounded-full bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
+                    <span className="mb-1 inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600">
                         <Clock3 size={14} />
-                        Belum diverifikasi
+                        Status verifikasi belum tersedia
                     </span>
                 </div>
 
@@ -158,8 +144,8 @@ function ProfileCard({ user }) {
                         </div>
                         <div>
                             <p className="text-xs text-slate-400">Jenis Akun</p>
-                            <p className="text-sm font-medium capitalize text-slate-700">
-                                {user?.peran === 'user' ? 'Warga' : user?.peran || 'Warga'}
+                            <p className="text-sm font-medium text-slate-700">
+                                {roleLabel[user?.peran] || 'Warga'}
                             </p>
                         </div>
                     </div>
@@ -168,6 +154,10 @@ function ProfileCard({ user }) {
         </div>
     );
 }
+
+// ==========================================
+// KARTU STATISTIK
+// ==========================================
 
 function StatCard({ icon: Icon, label, value, color }) {
     return (
@@ -181,15 +171,25 @@ function StatCard({ icon: Icon, label, value, color }) {
     );
 }
 
+// ==========================================
+// KARTU RIWAYAT
+// ==========================================
+
 function RiwayatCard({ item, type }) {
+    const Icon =
+        type === 'postingan'
+            ? FileText
+            : type === 'petisi'
+                ? FileSignature
+                : type === 'polling'
+                    ? Vote
+                    : Bookmark;
+
     return (
         <div className="flex flex-col justify-between gap-3 rounded-xl border border-slate-100 p-4 sm:flex-row sm:items-center">
             <div className="flex gap-3">
                 <div className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#173F75]">
-                    {type === 'postingan' && <FileText size={19} />}
-                    {type === 'petisi' && <FileSignature size={19} />}
-                    {type === 'polling' && <Vote size={19} />}
-                    {type === 'bookmark' && <Bookmark size={19} />}
+                    <Icon size={19} />
                 </div>
 
                 <div>
@@ -218,58 +218,192 @@ function RiwayatCard({ item, type }) {
     );
 }
 
+// ==========================================
+// HALAMAN AKUN SAYA
+// ==========================================
+
 export default function AkunSaya() {
     const { user } = useAuth();
 
     const [activeTab, setActiveTab] = useState('profil');
     const [activeRiwayat, setActiveRiwayat] = useState('postingan');
 
-    const [anonimDefault, setAnonimDefault] = useState(false);
+    // Data riwayat
+    const [riwayat, setRiwayat] = useState({
+        postingan: [],
+        petisi: [],
+        polling: [],
+        bookmark: [],
+    });
+
+    const [loadingRiwayat, setLoadingRiwayat] = useState(false);
+
+    // Privasi
+    const [anonimDefault, setAnonimDefault] = useState(
+        Boolean(user?.anonim_default)
+    );
+    const [savingPrivasi, setSavingPrivasi] = useState(false);
+    const [pesanPrivasi, setPesanPrivasi] = useState('');
+
+    // Notifikasi sementara
     const [notifikasi, setNotifikasi] = useState({
         informasi: true,
         aktivitas: true,
         tanggapan: true,
     });
 
+    // Keamanan
     const [passwordLama, setPasswordLama] = useState('');
     const [passwordBaru, setPasswordBaru] = useState('');
     const [konfirmasiPassword, setKonfirmasiPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-
+    const [savingPassword, setSavingPassword] = useState(false);
     const [pesanPassword, setPesanPassword] = useState('');
+    const [passwordError, setPasswordError] = useState(false);
 
-    const dataRiwayat = riwayatAwal[activeRiwayat] || [];
+    // ======================================
+    // AMBIL DATA PROFIL DAN PRIVASI
+    // ======================================
 
-    const totalRiwayat = {
-        postingan: riwayatAwal.postingan.length,
-        petisi: riwayatAwal.petisi.length,
-        polling: riwayatAwal.polling.length,
-        bookmark: riwayatAwal.bookmark.length,
+    useEffect(() => {
+        setAnonimDefault(Boolean(user?.anonim_default));
+    }, [user?.anonim_default]);
+
+    // ======================================
+    // AMBIL RIWAYAT POSTINGAN
+    // ======================================
+
+    const fetchRiwayat = async () => {
+        setLoadingRiwayat(true);
+
+        try {
+            const response = await api.get('/postingan');
+
+            const daftarPostingan = response.data?.data || [];
+
+            const postinganSaya = daftarPostingan
+                .filter((post) => {
+                    const pemilikId =
+                        post.pengguna_id ??
+                        post.penulis?.id ??
+                        post.pengguna?.id;
+
+                    return String(pemilikId) === String(user?.id);
+                })
+                .map((post) => ({
+                    id: post.id,
+                    judul: post.isi
+                        ? post.isi.length > 75
+                            ? `${post.isi.substring(0, 75)}...`
+                            : post.isi
+                        : 'Postingan tanpa judul',
+                    kategori: post.jenis === 'aspirasi' ? 'Aspirasi' : 'Live Update',
+                    tanggal: formatTanggal(post.dibuat_pada),
+                    status: 'Dipublikasikan',
+                }));
+
+            setRiwayat((prev) => ({
+                ...prev,
+                postingan: postinganSaya,
+            }));
+        } catch (error) {
+            console.error('Gagal mengambil riwayat postingan:', error);
+        } finally {
+            setLoadingRiwayat(false);
+        }
     };
 
-    const handlePasswordSubmit = (e) => {
+    useEffect(() => {
+        if (user?.id) {
+            fetchRiwayat();
+        }
+    }, [user?.id]);
+
+    // ======================================
+    // SIMPAN PENGATURAN PRIVASI
+    // ======================================
+
+    const handleAnonimChange = async () => {
+        const nilaiBaru = !anonimDefault;
+
+        setSavingPrivasi(true);
+        setPesanPrivasi('');
+
+        try {
+            const response = await api.patch('/akun/privasi', {
+                anonim_default: nilaiBaru,
+            });
+
+            setAnonimDefault(
+                Boolean(response.data?.data?.anonim_default ?? nilaiBaru)
+            );
+
+            setPesanPrivasi(
+                response.data?.message || 'Pengaturan privasi berhasil disimpan.'
+            );
+        } catch (error) {
+            setPesanPrivasi(getErrorMessage(error));
+        } finally {
+            setSavingPrivasi(false);
+        }
+    };
+
+    // ======================================
+    // UBAH KATA SANDI
+    // ======================================
+
+    const handlePasswordSubmit = async (e) => {
         e.preventDefault();
+
         setPesanPassword('');
+        setPasswordError(false);
 
         if (!passwordLama || !passwordBaru || !konfirmasiPassword) {
+            setPasswordError(true);
             setPesanPassword('Semua kolom kata sandi wajib diisi.');
             return;
         }
 
         if (passwordBaru.length < 8) {
+            setPasswordError(true);
             setPesanPassword('Kata sandi baru minimal 8 karakter.');
             return;
         }
 
         if (passwordBaru !== konfirmasiPassword) {
+            setPasswordError(true);
             setPesanPassword('Konfirmasi kata sandi tidak cocok.');
             return;
         }
 
-        setPesanPassword(
-            'Validasi berhasil. Fitur ubah kata sandi akan aktif setelah API terhubung.'
-        );
+        setSavingPassword(true);
+
+        try {
+            const response = await api.put('/akun/kata-sandi', {
+                kata_sandi_lama: passwordLama,
+                kata_sandi_baru: passwordBaru,
+                kata_sandi_baru_confirmation: konfirmasiPassword,
+            });
+
+            setPasswordError(false);
+            setPesanPassword(
+                response.data?.message || 'Kata sandi berhasil diperbarui.'
+            );
+
+            setPasswordLama('');
+            setPasswordBaru('');
+            setKonfirmasiPassword('');
+        } catch (error) {
+            setPasswordError(true);
+            setPesanPassword(getErrorMessage(error));
+        } finally {
+            setSavingPassword(false);
+        }
     };
+
+    // ======================================
+    // NOTIFIKASI LOKAL
+    // ======================================
 
     const handleNotification = (key) => {
         setNotifikasi((prev) => ({
@@ -277,6 +411,19 @@ export default function AkunSaya() {
             [key]: !prev[key],
         }));
     };
+
+    // ======================================
+    // DATA STATISTIK
+    // ======================================
+
+    const totalRiwayat = {
+        postingan: riwayat.postingan.length,
+        petisi: riwayat.petisi.length,
+        polling: riwayat.polling.length,
+        bookmark: riwayat.bookmark.length,
+    };
+
+    const dataRiwayat = riwayat[activeRiwayat] || [];
 
     const tabs = [
         { id: 'profil', label: 'Profil Saya', icon: UserRound },
@@ -291,10 +438,10 @@ export default function AkunSaya() {
             subtitle="Kelola profil, aktivitas, dan pengaturan akun SIKAP."
         >
             <div className="space-y-6">
-                {/* Profile summary */}
+                {/* PROFILE SUMMARY */}
                 <ProfileCard user={user} />
 
-                {/* Statistics */}
+                {/* STATISTICS */}
                 <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                     <StatCard
                         icon={MessageSquare}
@@ -322,7 +469,7 @@ export default function AkunSaya() {
                     />
                 </div>
 
-                {/* Main tabs */}
+                {/* MAIN TABS */}
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
                     <div className="flex gap-1 overflow-x-auto border-b border-slate-100 px-4 pt-3">
                         {tabs.map((tab) => {
@@ -347,7 +494,10 @@ export default function AkunSaya() {
                     </div>
 
                     <div className="p-5 sm:p-6">
+                        {/* ================================== */}
                         {/* PROFIL */}
+                        {/* ================================== */}
+
                         {activeTab === 'profil' && (
                             <div>
                                 <div className="mb-5">
@@ -383,22 +533,7 @@ export default function AkunSaya() {
                                     </div>
                                 </div>
 
-                                <div className="mt-6 rounded-xl border border-blue-100 bg-blue-50 p-4">
-                                    <div className="flex gap-3">
-                                        <ShieldCheck className="shrink-0 text-[#173F75]" size={22} />
-                                        <div>
-                                            <h4 className="text-sm font-bold text-[#173F75]">
-                                                Verifikasi Identitas
-                                            </h4>
-                                            <p className="mt-1 text-sm leading-relaxed text-slate-600">
-                                                Status verifikasi akun akan ditampilkan setelah proses
-                                                verifikasi identitas tersedia. Saat ini status akun
-                                                belum terhubung dengan data verifikasi.
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-
+                              
                                 <div className="mt-6 flex items-center gap-2 text-xs text-slate-400">
                                     <Shield size={14} />
                                     Data profil diambil dari akun yang sedang masuk.
@@ -406,16 +541,33 @@ export default function AkunSaya() {
                             </div>
                         )}
 
+                        {/* ================================== */}
                         {/* RIWAYAT */}
+                        {/* ================================== */}
+
                         {activeTab === 'riwayat' && (
                             <div>
-                                <div className="mb-5">
-                                    <h3 className="text-lg font-bold text-slate-800">
-                                        Riwayat Advokasi
-                                    </h3>
-                                    <p className="mt-1 text-sm text-slate-500">
-                                        Lihat aktivitas dan partisipasi Anda di SIKAP.
-                                    </p>
+                                <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                        <h3 className="text-lg font-bold text-slate-800">
+                                            Riwayat Advokasi
+                                        </h3>
+                                        <p className="mt-1 text-sm text-slate-500">
+                                            Lihat aktivitas dan partisipasi Anda di SIKAP.
+                                        </p>
+                                    </div>
+
+                                    <button
+                                        onClick={fetchRiwayat}
+                                        disabled={loadingRiwayat}
+                                        className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+                                    >
+                                        <RefreshCw
+                                            size={14}
+                                            className={loadingRiwayat ? 'animate-spin' : ''}
+                                        />
+                                        Muat ulang
+                                    </button>
                                 </div>
 
                                 <div className="mb-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
@@ -446,7 +598,17 @@ export default function AkunSaya() {
                                 </div>
 
                                 <div className="space-y-3">
-                                    {dataRiwayat.length > 0 ? (
+                                    {loadingRiwayat && activeRiwayat === 'postingan' ? (
+                                        <div className="rounded-xl bg-slate-50 p-8 text-center">
+                                            <RefreshCw
+                                                size={25}
+                                                className="mx-auto animate-spin text-[#173F75]"
+                                            />
+                                            <p className="mt-3 text-sm text-slate-500">
+                                                Memuat riwayat postingan...
+                                            </p>
+                                        </div>
+                                    ) : dataRiwayat.length > 0 ? (
                                         dataRiwayat.map((item) => (
                                             <RiwayatCard
                                                 key={item.id}
@@ -460,20 +622,26 @@ export default function AkunSaya() {
                                                 size={32}
                                                 className="mx-auto text-slate-300"
                                             />
-                                            <p className="mt-3 text-sm text-slate-500">
-                                                Belum ada riwayat aktivitas.
+                                            <p className="mt-3 text-sm font-medium text-slate-600">
+                                                {activeRiwayat === 'postingan'
+                                                    ? 'Belum ada postingan.'
+                                                    : 'Riwayat belum tersedia.'}
+                                            </p>
+                                            <p className="mt-1 text-xs text-slate-400">
+                                                {activeRiwayat === 'postingan'
+                                                    ? 'Postingan yang Anda buat akan muncul di sini.'
+                                                    : 'Backend belum menyediakan data riwayat untuk kategori ini.'}
                                             </p>
                                         </div>
                                     )}
                                 </div>
-
-                                <p className="mt-4 text-xs text-slate-400">
-                                    * Data riwayat di atas merupakan contoh sementara.
-                                </p>
                             </div>
                         )}
 
+                        {/* ================================== */}
                         {/* PRIVASI */}
+                        {/* ================================== */}
+
                         {activeTab === 'privasi' && (
                             <div>
                                 <div className="mb-5">
@@ -496,18 +664,21 @@ export default function AkunSaya() {
                                                     Anonimitas Default
                                                 </h4>
                                                 <p className="mt-1 max-w-lg text-sm text-slate-500">
-                                                    Gunakan identitas anonim secara default saat
-                                                    membuat aspirasi atau postingan.
+                                                    Gunakan identitas anonim secara default
+                                                    saat membuat aspirasi atau postingan.
                                                 </p>
                                             </div>
                                         </div>
 
                                         <button
                                             type="button"
-                                            onClick={() => setAnonimDefault(!anonimDefault)}
+                                            onClick={handleAnonimChange}
+                                            disabled={savingPrivasi}
                                             aria-pressed={anonimDefault}
-                                            className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-                                                anonimDefault ? 'bg-[#173F75]' : 'bg-slate-300'
+                                            className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                                                anonimDefault
+                                                    ? 'bg-[#173F75]'
+                                                    : 'bg-slate-300'
                                             }`}
                                         >
                                             <span
@@ -517,6 +688,14 @@ export default function AkunSaya() {
                                             />
                                         </button>
                                     </div>
+
+                                    {pesanPrivasi && (
+                                        <div className="py-3">
+                                            <p className="text-sm text-blue-700">
+                                                {pesanPrivasi}
+                                            </p>
+                                        </div>
+                                    )}
 
                                     <div className="py-5">
                                         <div className="mb-4 flex gap-3">
@@ -567,7 +746,9 @@ export default function AkunSaya() {
                                                     <input
                                                         type="checkbox"
                                                         checked={notifikasi[item.key]}
-                                                        onChange={() => handleNotification(item.key)}
+                                                        onChange={() =>
+                                                            handleNotification(item.key)
+                                                        }
                                                         className="h-4 w-4 accent-[#173F75]"
                                                     />
                                                 </label>
@@ -577,13 +758,16 @@ export default function AkunSaya() {
                                 </div>
 
                                 <div className="mt-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
-                                    Pengaturan ini masih tersimpan sementara di tampilan dan
-                                    belum dikirim ke server.
+                                    Preferensi notifikasi masih bersifat sementara
+                                    dan belum disimpan ke server.
                                 </div>
                             </div>
                         )}
 
+                        {/* ================================== */}
                         {/* KEAMANAN */}
+                        {/* ================================== */}
+
                         {activeTab === 'keamanan' && (
                             <div>
                                 <div className="mb-5">
@@ -596,14 +780,17 @@ export default function AkunSaya() {
                                 </div>
 
                                 <div className="mb-6 flex gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4">
-                                    <KeyRound className="shrink-0 text-[#173F75]" size={22} />
+                                    <KeyRound
+                                        className="shrink-0 text-[#173F75]"
+                                        size={22}
+                                    />
                                     <div>
                                         <h4 className="text-sm font-semibold text-[#173F75]">
                                             Gunakan kata sandi yang kuat
                                         </h4>
                                         <p className="mt-1 text-sm text-slate-600">
-                                            Gunakan minimal 8 karakter dan hindari menggunakan
-                                            kata sandi yang mudah ditebak.
+                                            Gunakan minimal 8 karakter dan hindari
+                                            menggunakan kata sandi yang mudah ditebak.
                                         </p>
                                     </div>
                                 </div>
@@ -619,7 +806,10 @@ export default function AkunSaya() {
                                         <input
                                             type={showPassword ? 'text' : 'password'}
                                             value={passwordLama}
-                                            onChange={(e) => setPasswordLama(e.target.value)}
+                                            onChange={(e) =>
+                                                setPasswordLama(e.target.value)
+                                            }
+                                            autoComplete="current-password"
                                             placeholder="Masukkan kata sandi saat ini"
                                             className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-[#173F75] focus:ring-2 focus:ring-blue-100"
                                         />
@@ -632,7 +822,10 @@ export default function AkunSaya() {
                                         <input
                                             type={showPassword ? 'text' : 'password'}
                                             value={passwordBaru}
-                                            onChange={(e) => setPasswordBaru(e.target.value)}
+                                            onChange={(e) =>
+                                                setPasswordBaru(e.target.value)
+                                            }
+                                            autoComplete="new-password"
                                             placeholder="Minimal 8 karakter"
                                             className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-[#173F75] focus:ring-2 focus:ring-blue-100"
                                         />
@@ -645,7 +838,10 @@ export default function AkunSaya() {
                                         <input
                                             type={showPassword ? 'text' : 'password'}
                                             value={konfirmasiPassword}
-                                            onChange={(e) => setKonfirmasiPassword(e.target.value)}
+                                            onChange={(e) =>
+                                                setKonfirmasiPassword(e.target.value)
+                                            }
+                                            autoComplete="new-password"
                                             placeholder="Ulangi kata sandi baru"
                                             className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-[#173F75] focus:ring-2 focus:ring-blue-100"
                                         />
@@ -653,31 +849,48 @@ export default function AkunSaya() {
 
                                     <button
                                         type="button"
-                                        onClick={() => setShowPassword(!showPassword)}
+                                        onClick={() =>
+                                            setShowPassword(!showPassword)
+                                        }
                                         className="flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-[#173F75]"
                                     >
-                                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                                        {showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                                        {showPassword ? (
+                                            <EyeOff size={16} />
+                                        ) : (
+                                            <Eye size={16} />
+                                        )}
+                                        {showPassword
+                                            ? 'Sembunyikan kata sandi'
+                                            : 'Tampilkan kata sandi'}
                                     </button>
 
                                     {pesanPassword && (
-                                        <div className="rounded-xl bg-blue-50 p-3 text-sm text-blue-700">
+                                        <div
+                                            className={`rounded-xl p-3 text-sm ${
+                                                passwordError
+                                                    ? 'bg-red-50 text-red-700'
+                                                    : 'bg-emerald-50 text-emerald-700'
+                                            }`}
+                                        >
                                             {pesanPassword}
                                         </div>
                                     )}
 
                                     <button
                                         type="submit"
-                                        className="inline-flex items-center gap-2 rounded-xl bg-[#173F75] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#102F59]"
+                                        disabled={savingPassword}
+                                        className="inline-flex items-center gap-2 rounded-xl bg-[#173F75] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#102F59] disabled:cursor-not-allowed disabled:opacity-60"
                                     >
                                         <Save size={17} />
-                                        Validasi Kata Sandi
+                                        {savingPassword
+                                            ? 'Menyimpan...'
+                                            : 'Simpan Kata Sandi'}
                                     </button>
                                 </form>
 
                                 <p className="mt-5 text-xs text-slate-400">
-                                    * Pengubahan kata sandi belum aktif. Formulir ini hanya
-                                    melakukan validasi tampilan sampai API tersedia.
+                                    Kata sandi baru akan langsung digunakan
+                                    setelah berhasil diperbarui.
                                 </p>
                             </div>
                         )}
