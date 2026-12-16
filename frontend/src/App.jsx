@@ -1,4 +1,7 @@
+<<<<<<< HEAD
 
+=======
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
 import {
     BrowserRouter,
     Navigate,

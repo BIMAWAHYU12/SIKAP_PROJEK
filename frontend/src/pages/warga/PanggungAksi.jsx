@@ -1,5 +1,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+<<<<<<< HEAD
+=======
+import { Link } from 'react-router-dom';
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
 import {
     CalendarDays,
     MapPin,
@@ -19,6 +23,12 @@ import {
     Navigation,
     AlertCircle,
     Image as ImageIcon,
+<<<<<<< HEAD
+=======
+    LockKeyhole,
+    LogIn,
+    UserPlus,
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
@@ -31,7 +41,10 @@ const API_STORAGE_URL = (
 
 const getGambarUrl = (gambar) => {
     if (!gambar) return null;
+<<<<<<< HEAD
 
+=======
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
     if (gambar.startsWith('http')) return gambar;
 
     return `${API_STORAGE_URL}/storage/${gambar}`;
@@ -39,6 +52,10 @@ const getGambarUrl = (gambar) => {
 
 const getErrorMessage = (error) =>
     error.response?.data?.message ||
+<<<<<<< HEAD
+=======
+    error.message ||
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
     'Terjadi kesalahan. Silakan coba lagi.';
 
 const formatTanggal = (value) => {
@@ -63,11 +80,21 @@ const formatWaktu = (value) => {
 
     if (Number.isNaN(date.getTime())) return '-';
 
+<<<<<<< HEAD
     return date.toLocaleTimeString('id-ID', {
         hour: '2-digit',
         minute: '2-digit',
         timeZone: 'Asia/Jakarta',
     }) + ' WIB';
+=======
+    return (
+        date.toLocaleTimeString('id-ID', {
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: 'Asia/Jakarta',
+        }) + ' WIB'
+    );
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
 };
 
 const formatJumlah = (value) =>
@@ -102,7 +129,11 @@ const getPoskoName = (item) => {
 };
 
 export default function PanggungAksi() {
+<<<<<<< HEAD
     const { user } = useAuth();
+=======
+    const { user, isAuthenticated } = useAuth();
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
 
     const [actions, setActions] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -119,6 +150,14 @@ export default function PanggungAksi() {
     const [submittingRSVP, setSubmittingRSVP] = useState(false);
 
     const [message, setMessage] = useState('');
+<<<<<<< HEAD
+=======
+    const [showAuthPrompt, setShowAuthPrompt] = useState(false);
+
+    // ==========================================
+    // MEMUAT AGENDA
+    // ==========================================
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
 
     const loadActions = useCallback(async () => {
         setLoading(true);
@@ -138,6 +177,13 @@ export default function PanggungAksi() {
         loadActions();
     }, [loadActions]);
 
+<<<<<<< HEAD
+=======
+    // ==========================================
+    // FILTER DAN PENCARIAN
+    // ==========================================
+
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
     const filteredActions = useMemo(() => {
         let result = [...actions];
 
@@ -168,6 +214,13 @@ export default function PanggungAksi() {
         return result;
     }, [actions, search, activeTab]);
 
+<<<<<<< HEAD
+=======
+    // ==========================================
+    // STATISTIK
+    // ==========================================
+
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
     const totalPeserta = actions.reduce(
         (total, action) =>
             total + Number(action.rsvp_count || 0),
@@ -178,6 +231,13 @@ export default function PanggungAksi() {
         (action) => action.status === 'berlangsung'
     ).length;
 
+<<<<<<< HEAD
+=======
+    // ==========================================
+    // NOTIFIKASI
+    // ==========================================
+
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
     const showMessage = (text) => {
         setMessage(text);
 
@@ -186,6 +246,13 @@ export default function PanggungAksi() {
         }, 3000);
     };
 
+<<<<<<< HEAD
+=======
+    // ==========================================
+    // MEMBUKA DETAIL AGENDA
+    // ==========================================
+
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
     const openActionDetail = async (action) => {
         setSelectedAction(action);
         setLoadingDetail(true);
@@ -202,6 +269,7 @@ export default function PanggungAksi() {
 
             setSelectedAction(detail);
 
+<<<<<<< HEAD
             const participants = detail.rsvp || [];
 
             const alreadyRegistered = participants.some((participant) => {
@@ -217,6 +285,27 @@ export default function PanggungAksi() {
             });
 
             setAttending(alreadyRegistered);
+=======
+            // Status keikutsertaan hanya diperiksa untuk pengguna login.
+            if (isAuthenticated && user?.id != null) {
+                const participants = detail.rsvp || [];
+
+                const alreadyRegistered = participants.some(
+                    (participant) => {
+                        const participantId =
+                            participant.pengguna_id ??
+                            participant.pengguna?.id;
+
+                        return (
+                            participantId != null &&
+                            String(participantId) === String(user.id)
+                        );
+                    }
+                );
+
+                setAttending(alreadyRegistered);
+            }
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
         } catch (err) {
             setDetailError(getErrorMessage(err));
         } finally {
@@ -224,11 +313,27 @@ export default function PanggungAksi() {
         }
     };
 
+<<<<<<< HEAD
+=======
+    // ==========================================
+    // RSVP / KONFIRMASI KEHADIRAN
+    // ==========================================
+
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
     const handleRSVP = async () => {
         if (!selectedAction || submittingRSVP || loadingDetail) {
             return;
         }
 
+<<<<<<< HEAD
+=======
+        // Guest boleh membaca agenda, tetapi harus login untuk RSVP.
+        if (!isAuthenticated) {
+            setShowAuthPrompt(true);
+            return;
+        }
+
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
         setSubmittingRSVP(true);
 
         try {
@@ -281,6 +386,13 @@ export default function PanggungAksi() {
         }
     };
 
+<<<<<<< HEAD
+=======
+    // ==========================================
+    // MENUTUP MODAL
+    // ==========================================
+
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
     const closeDetail = () => {
         setSelectedAction(null);
         setDetailError('');
@@ -354,6 +466,31 @@ export default function PanggungAksi() {
                     </div>
                 )}
 
+<<<<<<< HEAD
+=======
+                {/* INFORMASI GUEST */}
+                {!isAuthenticated && (
+                    <div className="flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4">
+                        <Info
+                            size={20}
+                            className="mt-0.5 shrink-0 text-[#173F75]"
+                        />
+
+                        <div>
+                            <p className="text-sm font-semibold text-[#173F75]">
+                                Anda sedang mengakses sebagai pengunjung.
+                            </p>
+
+                            <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                                Anda dapat melihat seluruh informasi agenda.
+                                Untuk mengonfirmasi kehadiran dan bergabung
+                                dalam kegiatan, silakan masuk ke akun SIKAP.
+                            </p>
+                        </div>
+                    </div>
+                )}
+
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
                 {/* DAFTAR AGENDA */}
                 <section>
                     <div className="mb-5 flex flex-col justify-between gap-4 md:flex-row md:items-center">
@@ -361,6 +498,10 @@ export default function PanggungAksi() {
                             <h3 className="text-xl font-bold text-slate-800">
                                 Agenda Kegiatan Publik
                             </h3>
+<<<<<<< HEAD
+=======
+
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
                             <p className="mt-1 text-sm text-slate-500">
                                 Temukan kegiatan dan pantau informasi terbaru.
                             </p>
@@ -487,10 +628,24 @@ export default function PanggungAksi() {
                     error={detailError}
                     attending={attending}
                     submitting={submittingRSVP}
+<<<<<<< HEAD
+=======
+                    isAuthenticated={isAuthenticated}
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
                     onRSVP={handleRSVP}
                     onClose={closeDetail}
                 />
             )}
+<<<<<<< HEAD
+=======
+
+            {/* MODAL LOGIN UNTUK GUEST */}
+            {showAuthPrompt && (
+                <AuthPromptModal
+                    onClose={() => setShowAuthPrompt(false)}
+                />
+            )}
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
         </DashboardLayout>
     );
 }
@@ -532,8 +687,11 @@ function ActionCard({ action, onDetail }) {
 
     return (
         <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md">
+<<<<<<< HEAD
 
             {/* GAMBAR */}
+=======
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
             {gambarUrl ? (
                 <img
                     src={gambarUrl}
@@ -646,6 +804,10 @@ function ActionDetailModal({
     error,
     attending,
     submitting,
+<<<<<<< HEAD
+=======
+    isAuthenticated,
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
     onRSVP,
     onClose,
 }) {
@@ -761,7 +923,11 @@ function ActionDetailModal({
                             />
                         </div>
 
+<<<<<<< HEAD
                         {/* TITIK KUMPUL DAN GOOGLE MAPS */}
+=======
+                        {/* TITIK KUMPUL */}
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
                         <div>
                             <h4 className="mb-3 flex items-center gap-2 font-bold text-slate-800">
                                 <MapPin
@@ -915,6 +1081,11 @@ function ActionDetailModal({
                                         size={18}
                                         className="animate-spin"
                                     />
+<<<<<<< HEAD
+=======
+                                ) : !isAuthenticated ? (
+                                    <LogIn size={18} />
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
                                 ) : attending ? (
                                     <CheckCircle2 size={18} />
                                 ) : (
@@ -923,9 +1094,17 @@ function ActionDetailModal({
 
                                 {submitting
                                     ? 'Memproses...'
+<<<<<<< HEAD
                                     : attending
                                       ? 'Batalkan Keikutsertaan'
                                       : 'Konfirmasi Kehadiran'}
+=======
+                                    : !isAuthenticated
+                                      ? 'Masuk untuk Konfirmasi Kehadiran'
+                                      : attending
+                                        ? 'Batalkan Keikutsertaan'
+                                        : 'Konfirmasi Kehadiran'}
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
                             </button>
                         )}
 
@@ -940,3 +1119,72 @@ function ActionDetailModal({
         </div>
     );
 }
+<<<<<<< HEAD
+=======
+
+// ==========================================
+// MODAL LOGIN / REGISTER
+// ==========================================
+
+function AuthPromptModal({ onClose }) {
+    return (
+        <div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4"
+            onClick={onClose}
+        >
+            <div
+                className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+            >
+                <div className="mb-5 flex items-center justify-between">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-[#173F75]">
+                        <LockKeyhole size={25} />
+                    </div>
+
+                    <button
+                        onClick={onClose}
+                        className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100"
+                    >
+                        <X size={20} />
+                    </button>
+                </div>
+
+                <h3 className="text-xl font-bold text-slate-800">
+                    Masuk untuk Berpartisipasi
+                </h3>
+
+                <p className="mt-2 text-sm leading-relaxed text-slate-500">
+                    Kamu bisa melihat seluruh informasi agenda sebagai
+                    pengunjung. Namun, untuk mengonfirmasi kehadiran dan
+                    bergabung dalam kegiatan, kamu perlu masuk ke akun SIKAP.
+                </p>
+
+                <div className="mt-6 space-y-3">
+                    <Link
+                        to="/login"
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#173F75] px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-900"
+                    >
+                        <LogIn size={18} />
+                        Masuk ke Akun
+                    </Link>
+
+                    <Link
+                        to="/register"
+                        className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                    >
+                        <UserPlus size={18} />
+                        Daftar Akun Baru
+                    </Link>
+                </div>
+
+                <button
+                    onClick={onClose}
+                    className="mt-4 w-full py-2 text-sm font-medium text-slate-400 transition hover:text-slate-600"
+                >
+                    Nanti saja
+                </button>
+            </div>
+        </div>
+    );
+}
+>>>>>>> 0615771b6203c519c41bece99af8dbdfd428e3f2
