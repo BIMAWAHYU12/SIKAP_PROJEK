@@ -1,5 +1,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
     CalendarDays,
     MapPin,
@@ -19,6 +20,9 @@ import {
     Navigation,
     AlertCircle,
     Image as ImageIcon,
+    LockKeyhole,
+    LogIn,
+    UserPlus,
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
@@ -31,7 +35,6 @@ const API_STORAGE_URL = (
 
 const getGambarUrl = (gambar) => {
     if (!gambar) return null;
-
     if (gambar.startsWith('http')) return gambar;
 
     return `${API_STORAGE_URL}/storage/${gambar}`;
@@ -39,6 +42,7 @@ const getGambarUrl = (gambar) => {
 
 const getErrorMessage = (error) =>
     error.response?.data?.message ||
+    error.message ||
     'Terjadi kesalahan. Silakan coba lagi.';
 
 const formatTanggal = (value) => {
@@ -63,11 +67,13 @@ const formatWaktu = (value) => {
 
     if (Number.isNaN(date.getTime())) return '-';
 
-    return date.toLocaleTimeString('id-ID', {
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: 'Asia/Jakarta',
-    }) + ' WIB';
+    return (
+        date.toLocaleTimeString('id-ID', {
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: 'Asia/Jakarta',
+        }) + ' WIB'
+    );
 };
 
 const formatJumlah = (value) =>
@@ -102,7 +108,7 @@ const getPoskoName = (item) => {
 };
 
 export default function PanggungAksi() {
-    const { user } = useAuth();
+    const { user, isAuthenticated } = useAuth();
 
     const [actions, setActions] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -119,6 +125,11 @@ export default function PanggungAksi() {
     const [submittingRSVP, setSubmittingRSVP] = useState(false);
 
     const [message, setMessage] = useState('');
+    const [showAuthPrompt, setShowAuthPrompt] = useState(false);
+
+    // ==========================================
+    // MEMUAT AGENDA
+    // ==========================================
 
     const loadActions = useCallback(async () => {
         setLoading(true);
@@ -137,6 +148,10 @@ export default function PanggungAksi() {
     useEffect(() => {
         loadActions();
     }, [loadActions]);
+
+    // ==========================================
+    // FILTER DAN PENCARIAN
+    // ==========================================
 
     const filteredActions = useMemo(() => {
         let result = [...actions];
@@ -168,6 +183,10 @@ export default function PanggungAksi() {
         return result;
     }, [actions, search, activeTab]);
 
+    // ==========================================
+    // STATISTIK
+    // ==========================================
+
     const totalPeserta = actions.reduce(
         (total, action) =>
             total + Number(action.rsvp_count || 0),
@@ -178,6 +197,10 @@ export default function PanggungAksi() {
         (action) => action.status === 'berlangsung'
     ).length;
 
+    // ==========================================
+    // NOTIFIKASI
+    // ==========================================
+
     const showMessage = (text) => {
         setMessage(text);
 
@@ -185,6 +208,10 @@ export default function PanggungAksi() {
             setMessage('');
         }, 3000);
     };
+
+    // ==========================================
+    // MEMBUKA DETAIL AGENDA
+    // ==========================================
 
     const openActionDetail = async (action) => {
         setSelectedAction(action);
@@ -202,21 +229,25 @@ export default function PanggungAksi() {
 
             setSelectedAction(detail);
 
-            const participants = detail.rsvp || [];
+            // Status keikutsertaan hanya diperiksa untuk pengguna login.
+            if (isAuthenticated && user?.id != null) {
+                const participants = detail.rsvp || [];
 
-            const alreadyRegistered = participants.some((participant) => {
-                const participantId =
-                    participant.pengguna_id ??
-                    participant.pengguna?.id;
+                const alreadyRegistered = participants.some(
+                    (participant) => {
+                        const participantId =
+                            participant.pengguna_id ??
+                            participant.pengguna?.id;
 
-                return (
-                    participantId != null &&
-                    user?.id != null &&
-                    String(participantId) === String(user.id)
+                        return (
+                            participantId != null &&
+                            String(participantId) === String(user.id)
+                        );
+                    }
                 );
-            });
 
-            setAttending(alreadyRegistered);
+                setAttending(alreadyRegistered);
+            }
         } catch (err) {
             setDetailError(getErrorMessage(err));
         } finally {
@@ -224,8 +255,18 @@ export default function PanggungAksi() {
         }
     };
 
+    // ==========================================
+    // RSVP / KONFIRMASI KEHADIRAN
+    // ==========================================
+
     const handleRSVP = async () => {
         if (!selectedAction || submittingRSVP || loadingDetail) {
+            return;
+        }
+
+        // Guest boleh membaca agenda, tetapi harus login untuk RSVP.
+        if (!isAuthenticated) {
+            setShowAuthPrompt(true);
             return;
         }
 
@@ -280,6 +321,10 @@ export default function PanggungAksi() {
             setSubmittingRSVP(false);
         }
     };
+
+    // ==========================================
+    // MENUTUP MODAL
+    // ==========================================
 
     const closeDetail = () => {
         setSelectedAction(null);
@@ -354,6 +399,28 @@ export default function PanggungAksi() {
                     </div>
                 )}
 
+                {/* INFORMASI GUEST */}
+                {!isAuthenticated && (
+                    <div className="flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4">
+                        <Info
+                            size={20}
+                            className="mt-0.5 shrink-0 text-[#173F75]"
+                        />
+
+                        <div>
+                            <p className="text-sm font-semibold text-[#173F75]">
+                                Anda sedang mengakses sebagai pengunjung.
+                            </p>
+
+                            <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                                Anda dapat melihat seluruh informasi agenda.
+                                Untuk mengonfirmasi kehadiran dan bergabung
+                                dalam kegiatan, silakan masuk ke akun SIKAP.
+                            </p>
+                        </div>
+                    </div>
+                )}
+
                 {/* DAFTAR AGENDA */}
                 <section>
                     <div className="mb-5 flex flex-col justify-between gap-4 md:flex-row md:items-center">
@@ -361,6 +428,7 @@ export default function PanggungAksi() {
                             <h3 className="text-xl font-bold text-slate-800">
                                 Agenda Kegiatan Publik
                             </h3>
+
                             <p className="mt-1 text-sm text-slate-500">
                                 Temukan kegiatan dan pantau informasi terbaru.
                             </p>
@@ -487,8 +555,16 @@ export default function PanggungAksi() {
                     error={detailError}
                     attending={attending}
                     submitting={submittingRSVP}
+                    isAuthenticated={isAuthenticated}
                     onRSVP={handleRSVP}
                     onClose={closeDetail}
+                />
+            )}
+
+            {/* MODAL LOGIN UNTUK GUEST */}
+            {showAuthPrompt && (
+                <AuthPromptModal
+                    onClose={() => setShowAuthPrompt(false)}
                 />
             )}
         </DashboardLayout>
@@ -532,8 +608,6 @@ function ActionCard({ action, onDetail }) {
 
     return (
         <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md">
-
-            {/* GAMBAR */}
             {gambarUrl ? (
                 <img
                     src={gambarUrl}
@@ -646,6 +720,7 @@ function ActionDetailModal({
     error,
     attending,
     submitting,
+    isAuthenticated,
     onRSVP,
     onClose,
 }) {
@@ -761,7 +836,7 @@ function ActionDetailModal({
                             />
                         </div>
 
-                        {/* TITIK KUMPUL DAN GOOGLE MAPS */}
+                        {/* TITIK KUMPUL */}
                         <div>
                             <h4 className="mb-3 flex items-center gap-2 font-bold text-slate-800">
                                 <MapPin
@@ -915,6 +990,8 @@ function ActionDetailModal({
                                         size={18}
                                         className="animate-spin"
                                     />
+                                ) : !isAuthenticated ? (
+                                    <LogIn size={18} />
                                 ) : attending ? (
                                     <CheckCircle2 size={18} />
                                 ) : (
@@ -923,9 +1000,11 @@ function ActionDetailModal({
 
                                 {submitting
                                     ? 'Memproses...'
-                                    : attending
-                                      ? 'Batalkan Keikutsertaan'
-                                      : 'Konfirmasi Kehadiran'}
+                                    : !isAuthenticated
+                                      ? 'Masuk untuk Konfirmasi Kehadiran'
+                                      : attending
+                                        ? 'Batalkan Keikutsertaan'
+                                        : 'Konfirmasi Kehadiran'}
                             </button>
                         )}
 
@@ -936,6 +1015,72 @@ function ActionDetailModal({
                         )}
                     </div>
                 )}
+            </div>
+        </div>
+    );
+}
+
+// ==========================================
+// MODAL LOGIN / REGISTER
+// ==========================================
+
+function AuthPromptModal({ onClose }) {
+    return (
+        <div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4"
+            onClick={onClose}
+        >
+            <div
+                className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+            >
+                <div className="mb-5 flex items-center justify-between">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-[#173F75]">
+                        <LockKeyhole size={25} />
+                    </div>
+
+                    <button
+                        onClick={onClose}
+                        className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100"
+                    >
+                        <X size={20} />
+                    </button>
+                </div>
+
+                <h3 className="text-xl font-bold text-slate-800">
+                    Masuk untuk Berpartisipasi
+                </h3>
+
+                <p className="mt-2 text-sm leading-relaxed text-slate-500">
+                    Kamu bisa melihat seluruh informasi agenda sebagai
+                    pengunjung. Namun, untuk mengonfirmasi kehadiran dan
+                    bergabung dalam kegiatan, kamu perlu masuk ke akun SIKAP.
+                </p>
+
+                <div className="mt-6 space-y-3">
+                    <Link
+                        to="/login"
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#173F75] px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-900"
+                    >
+                        <LogIn size={18} />
+                        Masuk ke Akun
+                    </Link>
+
+                    <Link
+                        to="/register"
+                        className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                    >
+                        <UserPlus size={18} />
+                        Daftar Akun Baru
+                    </Link>
+                </div>
+
+                <button
+                    onClick={onClose}
+                    className="mt-4 w-full py-2 text-sm font-medium text-slate-400 transition hover:text-slate-600"
+                >
+                    Nanti saja
+                </button>
             </div>
         </div>
     );
