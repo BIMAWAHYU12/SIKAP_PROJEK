@@ -1,5 +1,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
     Search,
     Newspaper,
@@ -13,8 +14,10 @@ import {
     Users,
     ChevronRight,
     RefreshCw,
+    LockKeyhole,
 } from 'lucide-react';
 
+import { useAuth } from '../../context/AuthContext';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import api from '../../api/axios';
 
@@ -27,9 +30,8 @@ const categories = [
     { value: 'fasilitas_umum', label: 'Fasilitas Umum' },
 ];
 
-const categoryLabel = (value) => {
-    return categories.find((item) => item.value === value)?.label || value || '-';
-};
+const categoryLabel = (value) =>
+    categories.find((item) => item.value === value)?.label || value || '-';
 
 const formatDate = (value) => {
     if (!value) return '-';
@@ -45,11 +47,12 @@ const formatDate = (value) => {
     });
 };
 
-const formatNumber = (value) => {
-    return Number(value || 0).toLocaleString('id-ID');
-};
+const formatNumber = (value) =>
+    Number(value || 0).toLocaleString('id-ID');
 
 export default function InformasiResmi() {
+    const { isAuthenticated } = useAuth();
+
     const [activeTab, setActiveTab] = useState('berita');
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState('Semua');
@@ -59,6 +62,8 @@ export default function InformasiResmi() {
     const [polls, setPolls] = useState([]);
 
     const [selectedArticle, setSelectedArticle] = useState(null);
+    const [showAuthPrompt, setShowAuthPrompt] = useState(false);
+    const [authPromptMessage, setAuthPromptMessage] = useState('');
 
     const [anonymous, setAnonymous] = useState(false);
     const [signedPetitions, setSignedPetitions] = useState([]);
@@ -74,7 +79,7 @@ export default function InformasiResmi() {
     const [successMessage, setSuccessMessage] = useState('');
 
     // ==========================================
-    // LOAD DATA DARI API
+    // LOAD DATA
     // ==========================================
 
     const loadData = useCallback(async (showLoading = true) => {
@@ -94,7 +99,6 @@ export default function InformasiResmi() {
             ]);
 
             const [articleResult, petitionResult, pollResult] = results;
-
             const errors = [];
 
             if (articleResult.status === 'fulfilled') {
@@ -114,9 +118,37 @@ export default function InformasiResmi() {
             }
 
             if (pollResult.status === 'fulfilled') {
-                setPolls(pollResult.value.data.data || []);
+                const loadedPolls = pollResult.value.data.data || [];
+
+                setPolls(loadedPolls);
+
+                // Ambil hasil polling untuk ditampilkan kepada semua pengunjung.
+                const detailResults = await Promise.allSettled(
+                    loadedPolls.map((poll) =>
+                        api.get(`/polling/${poll.id}`)
+                    )
+                );
+
+                const resultsByPoll = {};
+
+                detailResults.forEach((result, index) => {
+                    if (result.status === 'fulfilled') {
+                        const detail = result.value.data.data;
+
+                        resultsByPoll[loadedPolls[index].id] =
+                            detail.hasil_suara || [];
+                    } else {
+                        console.error(
+                            'Gagal mengambil hasil polling:',
+                            result.reason
+                        );
+                    }
+                });
+
+                setPollResults(resultsByPoll);
             } else {
                 setPolls([]);
+                setPollResults({});
                 errors.push('Polling');
                 console.error('Gagal memuat polling:', pollResult.reason);
             }
@@ -128,6 +160,7 @@ export default function InformasiResmi() {
             }
         } catch (err) {
             console.error('Gagal memuat Informasi Resmi:', err);
+
             setError(
                 err.response?.data?.message ||
                 'Terjadi kesalahan saat mengambil data dari server.'
@@ -148,15 +181,28 @@ export default function InformasiResmi() {
     };
 
     // ==========================================
+    // AUTH PROMPT
+    // ==========================================
+
+    const requireLogin = (message) => {
+        if (isAuthenticated) return true;
+
+        setAuthPromptMessage(message);
+        setShowAuthPrompt(true);
+
+        return false;
+    };
+
+    // ==========================================
     // FILTER BERITA
     // ==========================================
 
     const filteredArticles = useMemo(() => {
+        const keyword = search.toLowerCase().trim();
+
         return articles.filter((article) => {
             const matchesCategory =
                 category === 'Semua' || article.kategori === category;
-
-            const keyword = search.toLowerCase();
 
             const matchesSearch =
                 (article.judul || '').toLowerCase().includes(keyword) ||
@@ -171,6 +217,12 @@ export default function InformasiResmi() {
     // ==========================================
 
     const handleSignPetition = async (id) => {
+        if (!requireLogin(
+            'Masuk atau daftar terlebih dahulu untuk memberikan dukungan pada petisi publik.'
+        )) {
+            return;
+        }
+
         if (signedPetitions.includes(id)) return;
 
         setActionLoading(`petisi-${id}`);
@@ -206,6 +258,12 @@ export default function InformasiResmi() {
     // ==========================================
 
     const handleVote = async (poll) => {
+        if (!requireLogin(
+            'Masuk atau daftar terlebih dahulu untuk memberikan suara pada polling.'
+        )) {
+            return;
+        }
+
         const selected = selectedOptions[poll.id];
 
         if (!selected || votedPolls.includes(poll.id)) return;
@@ -220,15 +278,11 @@ export default function InformasiResmi() {
 
             setVotedPolls((current) => [...current, poll.id]);
 
-            // Ambil hasil polling terbaru dari backend
             const detailResponse = await api.get(`/polling/${poll.id}`);
-
-            const hasilSuara =
-                detailResponse.data.data.hasil_suara || [];
 
             setPollResults((current) => ({
                 ...current,
-                [poll.id]: hasilSuara,
+                [poll.id]: detailResponse.data.data.hasil_suara || [],
             }));
 
             await loadData(false);
@@ -367,29 +421,30 @@ export default function InformasiResmi() {
 
                 {loading ? (
                     <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center">
-                        <RefreshCw className="mx-auto animate-spin text-blue-700" size={30} />
+                        <RefreshCw
+                            className="mx-auto animate-spin text-blue-700"
+                            size={30}
+                        />
+
                         <p className="mt-4 text-sm text-slate-500">
                             Memuat informasi dari server...
                         </p>
                     </div>
                 ) : (
                     <>
-                        {/* ================================== */}
                         {/* BERITA */}
-                        {/* ================================== */}
-
                         {activeTab === 'berita' && (
                             <section className="space-y-5">
                                 <div>
                                     <h2 className="text-lg font-bold text-slate-800">
                                         Berita & Analisis Kebijakan
                                     </h2>
+
                                     <p className="mt-1 text-sm text-slate-500">
                                         Informasi dan perkembangan isu publik.
                                     </p>
                                 </div>
 
-                                {/* PENCARIAN */}
                                 <div className="flex flex-col gap-3 lg:flex-row">
                                     <div className="relative flex-1">
                                         <Search
@@ -419,7 +474,6 @@ export default function InformasiResmi() {
                                     </select>
                                 </div>
 
-                                {/* KATEGORI */}
                                 <div className="flex flex-wrap gap-2">
                                     {categories.map((item) => (
                                         <button
@@ -494,16 +548,14 @@ export default function InformasiResmi() {
                             </section>
                         )}
 
-                        {/* ================================== */}
                         {/* PETISI */}
-                        {/* ================================== */}
-
                         {activeTab === 'petisi' && (
                             <section className="space-y-5">
                                 <div>
                                     <h2 className="text-lg font-bold text-slate-800">
                                         Petisi Publik
                                     </h2>
+
                                     <p className="mt-1 text-sm text-slate-500">
                                         Dukung aspirasi masyarakat melalui petisi resmi.
                                     </p>
@@ -532,30 +584,40 @@ export default function InformasiResmi() {
                                     />
                                 </div>
 
-                                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
-                                    <div>
-                                        <p className="text-sm font-semibold text-slate-800">
-                                            Privasi tanda tangan
-                                        </p>
-                                        <p className="mt-1 text-xs text-slate-500">
-                                            Sembunyikan nama Anda pada daftar dukungan.
-                                        </p>
-                                    </div>
+                                {isAuthenticated && (
+                                    <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+                                        <div>
+                                            <p className="text-sm font-semibold text-slate-800">
+                                                Privasi tanda tangan
+                                            </p>
 
-                                    <button
-                                        onClick={() => setAnonymous(!anonymous)}
-                                        className={`relative h-6 w-11 rounded-full transition ${
-                                            anonymous ? 'bg-blue-700' : 'bg-slate-300'
-                                        }`}
-                                        aria-label="Aktifkan tanda tangan anonim"
-                                    >
-                                        <span
-                                            className={`absolute top-1 h-4 w-4 rounded-full bg-white transition ${
-                                                anonymous ? 'left-6' : 'left-1'
+                                            <p className="mt-1 text-xs text-slate-500">
+                                                Sembunyikan nama Anda pada daftar dukungan.
+                                            </p>
+                                        </div>
+
+                                        <button
+                                            onClick={() => setAnonymous(!anonymous)}
+                                            className={`relative h-6 w-11 rounded-full transition ${
+                                                anonymous ? 'bg-blue-700' : 'bg-slate-300'
                                             }`}
-                                        />
-                                    </button>
-                                </div>
+                                            aria-label="Aktifkan tanda tangan anonim"
+                                        >
+                                            <span
+                                                className={`absolute top-1 h-4 w-4 rounded-full bg-white transition ${
+                                                    anonymous ? 'left-6' : 'left-1'
+                                                }`}
+                                            />
+                                        </button>
+                                    </div>
+                                )}
+
+                                {!isAuthenticated && (
+                                    <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-800">
+                                        <LockKeyhole size={16} className="mr-2 inline" />
+                                        Masuk atau daftar untuk ikut memberikan dukungan pada petisi.
+                                    </div>
+                                )}
 
                                 {petitions.length > 0 ? (
                                     <div className="space-y-4">
@@ -594,7 +656,7 @@ export default function InformasiResmi() {
                                                     </h3>
 
                                                     <p className="mt-2 text-sm leading-relaxed text-slate-500">
-                                                        {petition.deskripsi}
+                                                        {petition.deskripsi || petition.isi || 'Belum ada deskripsi petisi.'}
                                                     </p>
 
                                                     <div className="mt-5">
@@ -682,16 +744,14 @@ export default function InformasiResmi() {
                             </section>
                         )}
 
-                        {/* ================================== */}
                         {/* POLLING */}
-                        {/* ================================== */}
-
                         {activeTab === 'polling' && (
                             <section className="space-y-5">
                                 <div>
                                     <h2 className="text-lg font-bold text-slate-800">
                                         Polling Tematik
                                     </h2>
+
                                     <p className="mt-1 text-sm text-slate-500">
                                         Sampaikan pendapat Anda melalui polling publik.
                                     </p>
@@ -703,9 +763,15 @@ export default function InformasiResmi() {
                                             ? poll.opsi
                                             : [];
 
-                                        const totalVotes = Number(poll.suara_count || 0);
-                                        const hasVoted = votedPolls.includes(poll.id);
                                         const results = pollResults[poll.id] || [];
+
+                                        const totalVotes = results.reduce(
+                                            (total, item) =>
+                                                total + Number(item.total || 0),
+                                            0
+                                        );
+
+                                        const hasVoted = votedPolls.includes(poll.id);
 
                                         const isExpired =
                                             poll.berakhir_pada &&
@@ -735,7 +801,9 @@ export default function InformasiResmi() {
                                                 </h3>
 
                                                 <p className="mt-1 text-xs text-slate-500">
-                                                    Pilih salah satu jawaban berikut.
+                                                    {hasVoted
+                                                        ? 'Terima kasih atas partisipasi Anda.'
+                                                        : 'Pilih salah satu jawaban berikut.'}
                                                 </p>
 
                                                 <div className="mt-5 space-y-3">
@@ -773,22 +841,26 @@ export default function InformasiResmi() {
                                                                         {option}
                                                                     </span>
 
-                                                                    {hasVoted && (
-                                                                        <span className="text-xs font-bold text-blue-700">
-                                                                            {Math.round(percentage)}%
-                                                                        </span>
-                                                                    )}
+                                                                    <span className="text-xs font-bold text-slate-500">
+                                                                        {formatNumber(votes)} suara
+                                                                    </span>
                                                                 </div>
 
-                                                                {hasVoted && (
-                                                                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
-                                                                        <div
-                                                                            className="h-full rounded-full bg-blue-600 transition-all"
-                                                                            style={{
-                                                                                width: `${percentage}%`,
-                                                                            }}
-                                                                        />
-                                                                    </div>
+                                                                {(hasVoted || isExpired) && (
+                                                                    <>
+                                                                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
+                                                                            <div
+                                                                                className="h-full rounded-full bg-blue-600 transition-all"
+                                                                                style={{
+                                                                                    width: `${percentage}%`,
+                                                                                }}
+                                                                            />
+                                                                        </div>
+
+                                                                        <p className="mt-1 text-right text-xs text-slate-500">
+                                                                            {percentage.toFixed(1)}%
+                                                                        </p>
+                                                                    </>
                                                                 )}
                                                             </button>
                                                         );
@@ -827,6 +899,13 @@ export default function InformasiResmi() {
                                                         </button>
                                                     )}
                                                 </div>
+
+                                                {!isAuthenticated && !isExpired && (
+                                                    <p className="mt-3 text-xs text-blue-700">
+                                                        <LockKeyhole size={13} className="mr-1 inline" />
+                                                        Login atau daftar untuk ikut voting.
+                                                    </p>
+                                                )}
                                             </article>
                                         );
                                     })
@@ -886,6 +965,7 @@ export default function InformasiResmi() {
                             <span>
                                 {selectedArticle.penulis?.nama || 'Redaksi SIKAP'}
                             </span>
+
                             <span>{formatDate(selectedArticle.dibuat_pada)}</span>
                         </div>
 
@@ -900,6 +980,68 @@ export default function InformasiResmi() {
                             className="mt-7 w-full rounded-xl bg-blue-700 py-3 text-sm font-semibold text-white hover:bg-blue-800"
                         >
                             Tutup
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* MODAL LOGIN / DAFTAR */}
+            {showAuthPrompt && (
+                <div
+                    className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4"
+                    onClick={() => setShowAuthPrompt(false)}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="auth-prompt-title"
+                        className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <button
+                            onClick={() => setShowAuthPrompt(false)}
+                            aria-label="Tutup modal"
+                            className="absolute right-4 top-4 rounded-lg p-2 text-slate-400 hover:bg-slate-100"
+                        >
+                            <X size={19} />
+                        </button>
+
+                        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-blue-700">
+                            <LockKeyhole size={25} />
+                        </div>
+
+                        <h2
+                            id="auth-prompt-title"
+                            className="mt-4 text-center text-xl font-bold text-slate-800"
+                        >
+                            Masuk untuk Berpartisipasi
+                        </h2>
+
+                        <p className="mt-2 text-center text-sm leading-relaxed text-slate-500">
+                            {authPromptMessage}
+                        </p>
+
+                        <div className="mt-6 grid grid-cols-2 gap-3">
+                            <Link
+                                to="/login"
+                                className="rounded-xl bg-blue-700 px-4 py-3 text-center text-sm font-semibold text-white transition hover:bg-blue-800"
+                            >
+                                Masuk
+                            </Link>
+
+                            <Link
+                                to="/register"
+                                className="rounded-xl border border-blue-200 px-4 py-3 text-center text-sm font-semibold text-blue-700 transition hover:bg-blue-50"
+                            >
+                                Daftar
+                            </Link>
+                        </div>
+
+                        <button
+                            onClick={() => setShowAuthPrompt(false)}
+                            className="mt-3 w-full rounded-xl px-4 py-2.5 text-sm font-medium text-slate-500 transition hover:bg-slate-100"
+                        >
+                            Nanti saja
                         </button>
                     </div>
                 </div>
@@ -945,7 +1087,10 @@ function SummaryCard({ label, value, icon: Icon, color }) {
                 <Icon size={20} />
             </div>
 
-            <p className="mt-4 text-xs text-slate-500">{label}</p>
+            <p className="mt-4 text-xs text-slate-500">
+                {label}
+            </p>
+
             <p className="mt-1 text-2xl font-bold text-slate-800">
                 {formatNumber(value)}
             </p>
