@@ -14,9 +14,10 @@ import {
     Users,
     ShieldCheck,
     Activity,
-    FileBarChart,
     Settings,
     Image,
+    LogIn,
+    UserPlus,
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
@@ -26,6 +27,20 @@ import { useAuth } from '../../context/AuthContext';
 // ========================================
 
 const menuByRole = {
+    // GUEST
+    guest: [
+        {
+            title: 'Menu Utama',
+            items: [
+                { name: 'Beranda', path: '/dashboard', icon: LayoutDashboard },
+                { name: 'Informasi Resmi', path: '/informasi', icon: Newspaper },
+                { name: 'Media Sosial', path: '/media-sosial', icon: MessageSquareText },
+                { name: 'Panggung Aksi', path: '/panggung-aksi', icon: Vote },
+                { name: 'Bantuan Darurat', path: '/bantuan-darurat', icon: LifeBuoy },
+            ],
+        },
+    ],
+
     // WARGA
     user: [
         {
@@ -83,7 +98,6 @@ const menuByRole = {
                 { name: 'Manajemen Pengguna', path: '/super-admin/pengguna', icon: Users },
                 { name: 'Hak Akses', path: '/super-admin/hak-akses', icon: ShieldCheck },
                 { name: 'Monitoring Aktivitas', path: '/super-admin/aktivitas', icon: Activity },
-                { name: 'Laporan Sistem', path: '/super-admin/laporan', icon: FileBarChart },
                 { name: 'Pengaturan Sistem', path: '/super-admin/pengaturan', icon: Settings },
                 { name: 'Kelola Highlight Banner', path: '/super-admin/banner', icon: Image },
             ],
@@ -96,6 +110,7 @@ const menuByRole = {
 // ========================================
 
 const roleLabels = {
+    guest: 'Portal Publik',
     user: 'Portal Warga',
     admin: 'Panel Administrator',
     super_admin: 'Panel Super Administrator',
@@ -155,11 +170,12 @@ function SidebarLink({ item, onClose }) {
 export default function Sidebar({ open, onClose, onLogout }) {
     const { user } = useAuth();
 
-    const role = user?.peran || 'user';
+    const isGuest = !user;
+    const role = isGuest ? 'guest' : user.peran;
 
-    const menuGroups = menuByRole[role] || menuByRole.user;
+    const menuGroups = menuByRole[role] || menuByRole.guest;
     const roleLabel = roleLabels[role] || 'Portal SIKAP';
-    const accountPath = accountPaths[role] || '/akun';
+    const accountPath = accountPaths[role];
 
     return (
         <>
@@ -227,47 +243,87 @@ export default function Sidebar({ open, onClose, onLogout }) {
                         </div>
                     ))}
 
-                    {/* PENGATURAN AKUN */}
-                    <div className="mb-4">
-                        <p className="mb-3 px-3 text-[11px] font-bold uppercase tracking-widest text-blue-200">
-                            Pengaturan
-                        </p>
+                    {/* AKUN GUEST */}
+                    {isGuest ? (
+                        <div className="mb-4">
+                            <p className="mb-3 px-3 text-[11px] font-bold uppercase tracking-widest text-blue-200">
+                                Akun
+                            </p>
 
-                        <SidebarLink
-                            item={{
-                                name: 'Akun Saya',
-                                path: accountPath,
-                                icon: UserRound,
-                            }}
-                            onClose={onClose}
-                        />
-                    </div>
+                            <div className="space-y-2">
+                                <NavLink
+                                    to="/login"
+                                    onClick={onClose}
+                                    className="flex items-center gap-3 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-[#173F75] transition hover:bg-blue-50"
+                                >
+                                    <LogIn size={19} />
+                                    Masuk
+                                </NavLink>
+
+                                <NavLink
+                                    to="/register"
+                                    onClick={onClose}
+                                    className="flex items-center gap-3 rounded-xl border border-orange-400 px-4 py-3 text-sm font-semibold text-orange-300 transition hover:bg-orange-400/10"
+                                >
+                                    <UserPlus size={19} />
+                                    Daftar Akun
+                                </NavLink>
+                            </div>
+
+                            <p className="mt-3 px-3 text-[11px] leading-relaxed text-blue-200">
+                                Masuk atau daftar untuk mulai menyampaikan aspirasi dan berpartisipasi di SIKAP.
+                            </p>
+                        </div>
+                    ) : (
+                        /* PENGATURAN AKUN PENGGUNA LOGIN */
+                        <div className="mb-4">
+                            <p className="mb-3 px-3 text-[11px] font-bold uppercase tracking-widest text-blue-200">
+                                Pengaturan
+                            </p>
+
+                            <SidebarLink
+                                item={{
+                                    name: 'Akun Saya',
+                                    path: accountPath,
+                                    icon: UserRound,
+                                }}
+                                onClose={onClose}
+                            />
+                        </div>
+                    )}
                 </div>
 
                 {/* FOOTER */}
                 <div className="shrink-0 border-t border-white/10 p-4">
                     <div className="mb-3 rounded-xl bg-white/10 p-3">
                         <p className="text-xs font-semibold">
-                            {role === 'user'
-                                ? 'Suara Anda Berarti'
-                                : 'Panel Pengelolaan SIKAP'}
+                            {isGuest
+                                ? 'Selamat Datang di SIKAP'
+                                : role === 'user'
+                                    ? 'Suara Anda Berarti'
+                                    : 'Panel Pengelolaan SIKAP'}
                         </p>
 
                         <p className="mt-1 text-[11px] leading-relaxed text-blue-200">
-                            {role === 'user'
-                                ? 'Bersama membangun lingkungan yang lebih baik.'
-                                : 'Kelola informasi dan layanan publik melalui SIKAP.'}
+                            {isGuest
+                                ? 'Jelajahi informasi dan layanan publik. Masuk untuk berpartisipasi.'
+                                : role === 'user'
+                                    ? 'Bersama membangun lingkungan yang lebih baik.'
+                                    : 'Kelola informasi dan layanan publik melalui SIKAP.'}
                         </p>
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={onLogout}
-                        className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-white transition hover:bg-red-500/20 hover:text-red-200"
-                    >
-                        <LogOut size={19} />
-                        Keluar
-                    </button>
+                    {/* LOGOUT HANYA UNTUK PENGGUNA LOGIN */}
+                    {!isGuest && (
+                        <button
+                            type="button"
+                            onClick={onLogout}
+                            className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-white transition hover:bg-red-500/20 hover:text-red-200"
+                        >
+                            <LogOut size={19} />
+                            Keluar
+                        </button>
+                    )}
                 </div>
             </aside>
         </>

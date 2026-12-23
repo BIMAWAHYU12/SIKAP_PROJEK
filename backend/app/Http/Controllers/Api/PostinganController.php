@@ -11,11 +11,17 @@ use Illuminate\Support\Facades\Storage;
 class PostinganController extends Controller
 {
     // Menampilkan daftar postingan forum
-    // Lengkap dengan jumlah upvote dan komentar
+    // Lengkap dengan jumlah upvote, komentar, dan status like pengguna
     public function index(Request $request)
     {
+$userId = auth('sanctum')->id();
         $query = Postingan::with('penulis:id,nama')
             ->withCount(['upvotes', 'komentar'])
+            ->withExists([
+                'upvotes as sudah_di_upvote' => function ($query) use ($userId) {
+                    $query->where('pengguna_id', $userId);
+                }
+            ])
             ->orderBy('dibuat_pada', 'desc');
 
         if ($request->has('jenis') && $request->jenis !== '') {
@@ -29,14 +35,20 @@ class PostinganController extends Controller
     }
 
     // Menampilkan detail postingan beserta komentar dan balasannya
-    public function show($id)
+    public function show(Request $request, $id)
     {
+$userId = auth('sanctum')->id();
         $postingan = Postingan::with([
             'penulis:id,nama',
             'komentar.penulis:id,nama',
             'komentar.subKomentar.penulis:id,nama'
         ])
         ->withCount(['upvotes', 'komentar'])
+        ->withExists([
+            'upvotes as sudah_di_upvote' => function ($query) use ($userId) {
+                $query->where('pengguna_id', $userId);
+            }
+        ])
         ->find($id);
 
         if (!$postingan) {
@@ -51,7 +63,7 @@ class PostinganController extends Controller
         ]);
     }
 
-    // Membuat postingan baru (Aspirasi / Live Update)
+    // Membuat postingan baru
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -89,7 +101,7 @@ class PostinganController extends Controller
         ], 201);
     }
 
-    // Toggle Upvote (memberikan atau membatalkan dukungan)
+    // Toggle Upvote (like / unlike)
     public function toggleUpvote(Request $request, $id)
     {
         $postingan = Postingan::find($id);
@@ -102,31 +114,39 @@ class PostinganController extends Controller
 
         $userId = $request->user()->id;
 
-        $existingUpvote = UpvotePostingan::where(
-            'postingan_id',
-            $id
-        )
-        ->where('pengguna_id', $userId)
-        ->first();
+        $existingUpvote = UpvotePostingan::where('postingan_id', $id)
+            ->where('pengguna_id', $userId)
+            ->first();
 
         if ($existingUpvote) {
             $existingUpvote->delete();
 
-            return response()->json([
-                'status' => 'success',
-                'message' => 'Upvote dibatalkan'
+            $sudahDiUpvote = false;
+        } else {
+            UpvotePostingan::create([
+                'postingan_id' => $id,
+                'pengguna_id' => $userId,
             ]);
+
+            $sudahDiUpvote = true;
         }
 
-        UpvotePostingan::create([
-            'postingan_id' => $id,
-            'pengguna_id' => $userId,
-        ]);
+        $jumlahUpvote = UpvotePostingan::where(
+            'postingan_id',
+            $id
+        )->count();
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Postingan di-upvote'
-        ], 201);
+            'message' => $sudahDiUpvote
+                ? 'Postingan berhasil di-upvote'
+                : 'Upvote berhasil dibatalkan',
+            'data' => [
+                'postingan_id' => (int) $id,
+                'sudah_di_upvote' => $sudahDiUpvote,
+                'upvotes_count' => $jumlahUpvote
+            ]
+        ]);
     }
 
     // Menghapus postingan (Pemilik atau Admin)

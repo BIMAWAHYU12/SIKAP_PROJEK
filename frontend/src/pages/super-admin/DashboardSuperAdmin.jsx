@@ -1,4 +1,5 @@
 
+import { useEffect, useState } from 'react';
 import {
     Users,
     ShieldCheck,
@@ -16,6 +17,10 @@ import {
     Megaphone,
     MessageSquare,
     CalendarDays,
+    Vote,
+    RefreshCw,
+    LoaderCircle,
+    Info,
 } from 'lucide-react';
 
 import { Link } from 'react-router-dom';
@@ -31,46 +36,30 @@ import {
 
 import DashboardLayout from '../../layouts/DashboardLayout';
 import { useAuth } from '../../context/AuthContext';
+import api from '../../api/axios';
 
-const statistics = [
-    {
-        title: 'Total Pengguna',
-        value: '1.250',
-        description: 'Seluruh akun terdaftar',
-        icon: Users,
-        color: 'blue',
-        trend: '+12 bulan ini',
-    },
-    {
-        title: 'Total Administrator',
-        value: '12',
-        description: 'Admin aktif dalam sistem',
-        icon: ShieldCheck,
-        color: 'green',
-        trend: 'Seluruh admin',
-    },
-    {
-        title: 'Total Informasi',
-        value: '86',
-        description: 'Informasi telah diterbitkan',
-        icon: FileText,
-        color: 'orange',
-        trend: '+8 bulan ini',
-    },
-    {
-        title: 'Laporan Masuk',
-        value: '18',
-        description: 'Laporan dari masyarakat',
-        icon: AlertTriangle,
-        color: 'red',
-        trend: '5 perlu ditinjau',
-    },
-];
+// Mengambil array dari berbagai kemungkinan response Laravel.
+const extractList = (response) => {
+    const data = response?.data;
 
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data?.data)) return data.data;
+    if (Array.isArray(data?.data?.data)) return data.data.data;
+
+    return [];
+};
+
+const formatNumber = (value) => {
+    if (value === null || value === undefined) return '—';
+
+    return new Intl.NumberFormat('id-ID').format(value);
+};
+
+// Menu manajemen sistem
 const managementMenus = [
     {
         title: 'Manajemen Pengguna',
-        description: 'Lihat, kelola, dan pantau akun masyarakat.',
+        description: 'Lihat dan kelola akun masyarakat yang terdaftar.',
         icon: Users,
         color: 'blue',
         path: '/super-admin/pengguna',
@@ -84,7 +73,7 @@ const managementMenus = [
     },
     {
         title: 'Hak Akses',
-        description: 'Atur peran dan hak akses pengguna sistem.',
+        description: 'Kelola peran dan hak akses pengguna sistem.',
         icon: ShieldCheck,
         color: 'green',
         path: '/super-admin/hak-akses',
@@ -119,33 +108,7 @@ const managementMenus = [
     },
 ];
 
-const recentActivities = [
-    {
-        title: 'Pengguna baru terdaftar',
-        description: 'Akun masyarakat baru berhasil dibuat.',
-        time: '10 menit lalu',
-        status: 'Berhasil',
-    },
-    {
-        title: 'Administrator ditambahkan',
-        description: 'Akun administrator baru dibuat.',
-        time: '1 jam lalu',
-        status: 'Berhasil',
-    },
-    {
-        title: 'Laporan masyarakat diterima',
-        description: 'Terdapat laporan baru yang perlu diperiksa.',
-        time: '2 jam lalu',
-        status: 'Menunggu',
-    },
-    {
-        title: 'Informasi resmi diperbarui',
-        description: 'Data informasi publik berhasil diperbarui.',
-        time: '4 jam lalu',
-        status: 'Berhasil',
-    },
-];
-
+// Data grafik masih simulasi.
 const activityChart = [
     { hari: 'Sen', aktivitas: 32 },
     { hari: 'Sel', aktivitas: 45 },
@@ -156,6 +119,34 @@ const activityChart = [
     { hari: 'Min', aktivitas: 65 },
 ];
 
+// Data aktivitas masih simulasi.
+const recentActivities = [
+    {
+        title: 'Pengguna baru terdaftar',
+        description: 'Akun masyarakat baru berhasil dibuat.',
+        time: 'Contoh aktivitas',
+        status: 'Berhasil',
+    },
+    {
+        title: 'Administrator ditambahkan',
+        description: 'Akun administrator baru dibuat.',
+        time: 'Contoh aktivitas',
+        status: 'Berhasil',
+    },
+    {
+        title: 'Laporan masyarakat diterima',
+        description: 'Terdapat laporan baru yang perlu diperiksa.',
+        time: 'Contoh aktivitas',
+        status: 'Menunggu',
+    },
+    {
+        title: 'Informasi resmi diperbarui',
+        description: 'Data informasi publik berhasil diperbarui.',
+        time: 'Contoh aktivitas',
+        status: 'Berhasil',
+    },
+];
+
 function StatisticCard({ item }) {
     const Icon = item.icon;
 
@@ -164,18 +155,19 @@ function StatisticCard({ item }) {
         green: 'bg-green-50 text-green-600',
         orange: 'bg-orange-50 text-orange-600',
         red: 'bg-red-50 text-red-600',
+        purple: 'bg-purple-50 text-purple-600',
     };
 
     return (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 transition hover:shadow-md">
-            <div className="flex items-start justify-between">
+            <div className="flex items-start justify-between gap-3">
                 <div>
                     <p className="text-sm font-medium text-slate-500">
                         {item.title}
                     </p>
 
                     <h3 className="mt-3 text-3xl font-bold text-slate-800">
-                        {item.value}
+                        {formatNumber(item.value)}
                     </h3>
                 </div>
 
@@ -186,11 +178,6 @@ function StatisticCard({ item }) {
 
             <p className="mt-3 text-xs text-slate-500">
                 {item.description}
-            </p>
-
-            <p className="mt-3 flex items-center gap-1 text-xs font-medium text-blue-700">
-                <TrendingUp size={14} />
-                {item.trend}
             </p>
         </div>
     );
@@ -238,7 +225,118 @@ function ManagementCard({ item }) {
 export default function DashboardSuperAdmin() {
     const { user } = useAuth();
 
+    const [statistics, setStatistics] = useState({
+        konten: null,
+        postingan: null,
+        petisi: null,
+        polling: null,
+        aksi: null,
+        laporan: null,
+    });
+
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+
     const namaAdmin = user?.nama || 'Super Admin';
+
+    const fetchStatistics = async () => {
+        setLoading(true);
+        setError('');
+
+        const endpoints = [
+            { key: 'konten', url: '/konten' },
+            { key: 'postingan', url: '/postingan' },
+            { key: 'petisi', url: '/petisi' },
+            { key: 'polling', url: '/polling' },
+            { key: 'aksi', url: '/aksi' },
+            { key: 'laporan', url: '/laporan' },
+        ];
+
+        const results = await Promise.allSettled(
+            endpoints.map((item) => api.get(item.url))
+        );
+
+        const updatedStatistics = {};
+
+        let successCount = 0;
+
+        results.forEach((result, index) => {
+            const key = endpoints[index].key;
+
+            if (result.status === 'fulfilled') {
+                const list = extractList(result.value);
+
+                updatedStatistics[key] = list.length;
+                successCount++;
+            } else {
+                updatedStatistics[key] = null;
+
+                console.error(
+                    `Gagal mengambil data ${key}:`,
+                    result.reason
+                );
+            }
+        });
+
+        setStatistics(updatedStatistics);
+
+        if (successCount === 0) {
+            setError(
+                'Data dashboard gagal dimuat. Periksa koneksi backend dan hak akses akun.'
+            );
+        }
+
+        setLoading(false);
+    };
+
+    useEffect(() => {
+        fetchStatistics();
+    }, []);
+
+    const statisticCards = [
+        {
+            title: 'Total Konten Resmi',
+            value: statistics.konten,
+            description: 'Berita dan informasi resmi',
+            icon: FileText,
+            color: 'blue',
+        },
+        {
+            title: 'Total Postingan',
+            value: statistics.postingan,
+            description: 'Postingan warga dan admin',
+            icon: MessageSquare,
+            color: 'green',
+        },
+        {
+            title: 'Total Petisi',
+            value: statistics.petisi,
+            description: 'Petisi yang tersedia dalam sistem',
+            icon: ClipboardList,
+            color: 'orange',
+        },
+        {
+            title: 'Total Polling',
+            value: statistics.polling,
+            description: 'Polling yang tersedia dalam sistem',
+            icon: Vote,
+            color: 'purple',
+        },
+        {
+            title: 'Agenda Aksi',
+            value: statistics.aksi,
+            description: 'Seluruh agenda panggung aksi',
+            icon: CalendarDays,
+            color: 'blue',
+        },
+        {
+            title: 'Laporan Masuk',
+            value: statistics.laporan,
+            description: 'Laporan dari masyarakat',
+            icon: AlertTriangle,
+            color: 'red',
+        },
+    ];
 
     return (
         <DashboardLayout
@@ -247,7 +345,7 @@ export default function DashboardSuperAdmin() {
         >
             <div className="space-y-8">
 
-                {/* Welcome Banner */}
+                {/* WELCOME BANNER */}
                 <section className="relative overflow-hidden rounded-2xl bg-[#173F75] p-6 text-white md:p-8">
                     <div className="relative z-10 max-w-2xl">
                         <span className="inline-flex rounded-full bg-white/15 px-3 py-1 text-xs font-medium">
@@ -277,29 +375,66 @@ export default function DashboardSuperAdmin() {
                     <div className="absolute -bottom-20 right-32 h-52 w-52 rounded-full border-[30px] border-white/5" />
                 </section>
 
-                {/* Statistics */}
+                {/* STATISTIK */}
                 <section>
-                    <div className="mb-4">
-                        <h2 className="text-lg font-bold text-slate-800">
-                            Ringkasan Sistem
-                        </h2>
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 className="text-lg font-bold text-slate-800">
+                                Ringkasan Sistem
+                            </h2>
 
-                        <p className="mt-1 text-sm text-slate-500">
-                            Gambaran umum data dan aktivitas sistem SIKAP.
-                        </p>
+                            <p className="mt-1 text-sm text-slate-500">
+                                Gambaran umum data sistem SIKAP.
+                            </p>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={fetchStatistics}
+                            disabled={loading}
+                            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"
+                        >
+                            {loading ? (
+                                <LoaderCircle
+                                    size={16}
+                                    className="animate-spin"
+                                />
+                            ) : (
+                                <RefreshCw size={16} />
+                            )}
+                            Refresh
+                        </button>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                        {statistics.map((item) => (
+                    {error && (
+                        <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-700">
+                            <AlertTriangle
+                                size={18}
+                                className="mt-0.5 shrink-0"
+                            />
+                            {error}
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                        {statisticCards.map((item) => (
                             <StatisticCard
                                 key={item.title}
-                                item={item}
+                                item={{
+                                    ...item,
+                                    value: loading ? null : item.value,
+                                }}
                             />
                         ))}
                     </div>
+
+                    <p className="mt-3 text-xs text-slate-400">
+                        Statistik diambil dari data API SIKAP. Tanda —
+                        menunjukkan data belum tersedia atau gagal dimuat.
+                    </p>
                 </section>
 
-                {/* Activity Chart */}
+                {/* GRAFIK AKTIVITAS */}
                 <section className="rounded-2xl border border-slate-200 bg-white p-5">
                     <div className="mb-6">
                         <h2 className="font-bold text-slate-800">
@@ -366,11 +501,12 @@ export default function DashboardSuperAdmin() {
                     </div>
 
                     <p className="mt-2 text-xs text-slate-400">
-                        Data grafik masih berupa simulasi.
+                        Grafik masih menggunakan data simulasi. Belum
+                        terhubung dengan log aktivitas sistem.
                     </p>
                 </section>
 
-                {/* Management */}
+                {/* MANAJEMEN SISTEM */}
                 <section>
                     <div className="mb-4">
                         <h2 className="text-lg font-bold text-slate-800">
@@ -392,7 +528,7 @@ export default function DashboardSuperAdmin() {
                     </div>
                 </section>
 
-                {/* Recent Activities */}
+                {/* AKTIVITAS TERBARU */}
                 <section className="rounded-2xl border border-slate-200 bg-white p-5">
                     <div className="mb-5 flex items-center justify-between">
                         <div>
@@ -401,7 +537,7 @@ export default function DashboardSuperAdmin() {
                             </h2>
 
                             <p className="mt-1 text-sm text-slate-500">
-                                Riwayat aktivitas pengguna dan administrator.
+                                Contoh riwayat aktivitas pengguna dan admin.
                             </p>
                         </div>
 
@@ -444,9 +580,15 @@ export default function DashboardSuperAdmin() {
                             </div>
                         ))}
                     </div>
+
+                    <div className="mt-3 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-500">
+                        <Info size={16} className="mt-0.5 shrink-0" />
+                        Riwayat aktivitas di atas hanya contoh tampilan dan
+                        belum diambil dari database.
+                    </div>
                 </section>
 
-                {/* System Information */}
+                {/* INFORMASI HAK AKSES */}
                 <section className="rounded-2xl border border-blue-100 bg-blue-50 p-5">
                     <div className="flex items-start gap-3">
                         <ShieldCheck

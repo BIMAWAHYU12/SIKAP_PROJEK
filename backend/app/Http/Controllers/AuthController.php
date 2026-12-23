@@ -3,15 +3,38 @@
 namespace App\Http\Controllers;
 
 use App\Models\Pengguna;
+use App\Models\LogAktivitas;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class AuthController extends Controller
 {
-    /**
-     * Registrasi pengguna baru.
-     */
+    private function catatAman(
+        Request $request,
+        string $aktivitas,
+        string $kategori,
+        ?string $detail = null,
+        string $status = 'berhasil',
+        ?Pengguna $pengguna = null,
+        ?string $email = null
+    ): void {
+        try {
+            LogAktivitas::catat(
+                $request,
+                $aktivitas,
+                $kategori,
+                $detail,
+                $status,
+                $pengguna,
+                $email
+            );
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
     public function register(Request $request)
     {
         $validated = $request->validate([
@@ -28,6 +51,15 @@ class AuthController extends Controller
             'anonim_default' => false,
         ]);
 
+        $this->catatAman(
+            $request,
+            'Membuat akun',
+            'Autentikasi',
+            'Pengguna berhasil melakukan registrasi.',
+            'berhasil',
+            $pengguna
+        );
+
         $token = $pengguna->createToken('auth_token')->plainTextToken;
 
         return response()->json([
@@ -38,9 +70,6 @@ class AuthController extends Controller
         ], 201);
     }
 
-    /**
-     * Login pengguna.
-     */
     public function login(Request $request)
     {
         $validated = $request->validate([
@@ -54,10 +83,29 @@ class AuthController extends Controller
             ! $pengguna ||
             ! Hash::check($validated['kata_sandi'], $pengguna->kata_sandi)
         ) {
+            $this->catatAman(
+                $request,
+                'Login gagal',
+                'Autentikasi',
+                'Percobaan login gagal. Kredensial tidak sesuai.',
+                'gagal',
+                null,
+                $validated['email']
+            );
+
             throw ValidationException::withMessages([
                 'email' => ['Kredensial atau kata sandi yang Anda masukkan salah.'],
             ]);
         }
+
+        $this->catatAman(
+            $request,
+            'Login berhasil',
+            'Autentikasi',
+            'Pengguna berhasil masuk ke sistem.',
+            'berhasil',
+            $pengguna
+        );
 
         $token = $pengguna->createToken('auth_token')->plainTextToken;
 
@@ -69,11 +117,19 @@ class AuthController extends Controller
         ]);
     }
 
-    /**
-     * Logout pengguna.
-     */
     public function logout(Request $request)
     {
+        $pengguna = $request->user();
+
+        $this->catatAman(
+            $request,
+            'Logout',
+            'Autentikasi',
+            'Pengguna keluar dari sistem.',
+            'berhasil',
+            $pengguna
+        );
+
         $request->user()->currentAccessToken()->delete();
 
         return response()->json([
@@ -81,9 +137,6 @@ class AuthController extends Controller
         ]);
     }
 
-    /**
-     * Memperbarui pengaturan privasi akun.
-     */
     public function updatePrivacy(Request $request)
     {
         $validated = $request->validate([
@@ -104,9 +157,6 @@ class AuthController extends Controller
         ]);
     }
 
-    /**
-     * Memperbarui kata sandi akun.
-     */
     public function updatePassword(Request $request)
     {
         $validated = $request->validate([

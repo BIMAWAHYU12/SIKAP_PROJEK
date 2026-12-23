@@ -1,4 +1,5 @@
 
+import DashboardLayout from '../../layouts/DashboardLayout';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -14,7 +15,6 @@ import {
     TrendingUp,
     Users,
     FileText,
-    CheckCircle2,
     Clock3,
     MapPin,
     ThumbsUp,
@@ -23,14 +23,13 @@ import {
     BarChart3,
     RefreshCw,
     AlertCircle,
+    X,
+    CheckCircle2,
 } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
-import api from '../../api/axios';
-import DashboardLayout from '../../layouts/DashboardLayout';
+import api, { STORAGE_BASE_URL } from '../../api/axios';
 import WelcomeBanner from '../../components/dashboard/WelcomeBanner';
-
-const API_STORAGE_URL = 'http://127.0.0.1:8000/storage/';
 
 const services = [
     {
@@ -63,14 +62,42 @@ const services = [
     },
 ];
 
+const barometerOptions = [
+    {
+        value: 'puas',
+        label: 'Puas',
+        description: 'Pelayanan sudah baik',
+        icon: ThumbsUp,
+        color: 'emerald',
+    },
+    {
+        value: 'cukup',
+        label: 'Cukup Puas',
+        description: 'Pelayanan cukup baik',
+        icon: Minus,
+        color: 'blue',
+    },
+    {
+        value: 'tidak_puas',
+        label: 'Tidak Puas',
+        description: 'Pelayanan perlu diperbaiki',
+        icon: ThumbsDown,
+        color: 'orange',
+    },
+];
+
 function getImageUrl(path) {
     if (!path) return null;
 
-    if (path.startsWith('http')) {
+    if (/^https?:\/\//i.test(path)) {
         return path;
     }
 
-    return `${API_STORAGE_URL}${path.replace(/^\/+/, '')}`;
+    const cleanPath = path
+        .replace(/^\/+/, '')
+        .replace(/^storage\//, '');
+
+    return `${STORAGE_BASE_URL}${cleanPath}`;
 }
 
 function formatNumber(value) {
@@ -98,10 +125,10 @@ function formatTime(value) {
 
     if (Number.isNaN(date.getTime())) return '-';
 
-    return date.toLocaleTimeString('id-ID', {
+    return `${date.toLocaleTimeString('id-ID', {
         hour: '2-digit',
         minute: '2-digit',
-    }) + ' WIB';
+    })} WIB`;
 }
 
 function getPetitionStatus(status) {
@@ -174,26 +201,40 @@ function getPollingStatus(status) {
     };
 }
 
+function getMonthName(month, year) {
+    if (!month || !year) return '';
+
+    const date = new Date(Number(year), Number(month) - 1, 1);
+
+    return date.toLocaleDateString('id-ID', {
+        month: 'long',
+        year: 'numeric',
+    });
+}
+
 export default function DashboardWarga() {
-    const { user } = useAuth();
+    const { user, isAuthenticated } = useAuth();
 
     const [activeSlide, setActiveSlide] = useState(0);
+    const [showAuthPrompt, setShowAuthPrompt] = useState(false);
 
     const [banners, setBanners] = useState([]);
     const [petitions, setPetitions] = useState([]);
     const [polls, setPolls] = useState([]);
     const [actions, setActions] = useState([]);
 
-    const [monthlyPoll, setMonthlyPoll] = useState(null);
-    const [pollResults, setPollResults] = useState([]);
+    // Data Barometer Kepuasan dari backend
+    const [barometer, setBarometer] = useState(null);
 
     const [loading, setLoading] = useState(true);
+    const [barometerLoading, setBarometerLoading] = useState(false);
     const [error, setError] = useState('');
+    const [barometerError, setBarometerError] = useState('');
     const [voteLoading, setVoteLoading] = useState(false);
-    const [selectedVote, setSelectedVote] = useState('');
 
     const firstName = user?.nama?.split(' ')[0] || 'Warga';
 
+    // Mengambil data dashboard
     const loadDashboard = useCallback(async () => {
         setLoading(true);
         setError('');
@@ -206,10 +247,16 @@ export default function DashboardWarga() {
                 api.get('/petisi'),
                 api.get('/polling'),
                 api.get('/aksi'),
+                api.get('/barometer'),
             ]);
 
-            const [bannerResult, petitionResult, pollResult, actionResult] =
-                results;
+            const [
+                bannerResult,
+                petitionResult,
+                pollResult,
+                actionResult,
+                barometerResult,
+            ] = results;
 
             if (bannerResult.status === 'fulfilled') {
                 setBanners(bannerResult.value.data.data || []);
@@ -226,35 +273,9 @@ export default function DashboardWarga() {
             }
 
             if (pollResult.status === 'fulfilled') {
-                const allPolls = pollResult.value.data.data || [];
-
-                setPolls(allPolls);
-
-                const monthly = allPolls.find(
-                    (item) => item.jenis === 'bulanan'
-                );
-
-                if (monthly) {
-                    try {
-                        const detail = await api.get(`/polling/${monthly.id}`);
-
-                        const detailData = detail.data.data;
-
-                        setMonthlyPoll(detailData.polling || monthly);
-                        setPollResults(detailData.hasil_suara || []);
-                    } catch (err) {
-                        console.error('Gagal mengambil detail polling:', err);
-                        setMonthlyPoll(monthly);
-                        setPollResults([]);
-                    }
-                } else {
-                    setMonthlyPoll(null);
-                    setPollResults([]);
-                }
+                setPolls(pollResult.value.data.data || []);
             } else {
                 setPolls([]);
-                setMonthlyPoll(null);
-                setPollResults([]);
                 console.error('Gagal mengambil polling:', pollResult.reason);
             }
 
@@ -265,9 +286,23 @@ export default function DashboardWarga() {
                 console.error('Gagal mengambil aksi:', actionResult.reason);
             }
 
-            if (
-                results.every((result) => result.status === 'rejected')
-            ) {
+            if (barometerResult.status === 'fulfilled') {
+                setBarometer(barometerResult.value.data.data || null);
+                setBarometerError('');
+            } else {
+                setBarometer(null);
+                setBarometerError(
+                    'Gagal mengambil data Barometer Kepuasan Publik.'
+                );
+                console.error(
+                    'Gagal mengambil Barometer:',
+                    barometerResult.reason
+                );
+            }
+
+            const mainResults = results.slice(0, 4);
+
+            if (mainResults.every((result) => result.status === 'rejected')) {
                 setError(
                     'Tidak dapat mengambil data dari server. Periksa koneksi backend.'
                 );
@@ -284,45 +319,62 @@ export default function DashboardWarga() {
         loadDashboard();
     }, [loadDashboard]);
 
-    const handleVote = async (choice) => {
-        if (!monthlyPoll || voteLoading) return;
+    // Mengirim penilaian Barometer ke backend
+    const handleBarometerVote = async (choice) => {
+        if (!isAuthenticated) {
+            setShowAuthPrompt(true);
+            return;
+        }
+
+        if (voteLoading || barometer?.sudah_mengisi) return;
 
         setVoteLoading(true);
-        setError('');
+        setBarometerError('');
 
         try {
-            await api.post(`/polling/${monthlyPoll.id}/vote`, {
-                pilihan: choice,
+            await api.post('/barometer', {
+                penilaian: choice,
             });
 
-            setSelectedVote(choice);
+            // Ambil kembali hasil terbaru dari database
+            const response = await api.get('/barometer');
 
-            const detail = await api.get(`/polling/${monthlyPoll.id}`);
-            const detailData = detail.data.data;
-
-            setMonthlyPoll(detailData.polling || monthlyPoll);
-            setPollResults(detailData.hasil_suara || []);
-
-            await loadDashboard();
+            setBarometer(response.data.data || null);
         } catch (err) {
+            console.error('Gagal mengirim penilaian:', err);
+
             const message =
                 err.response?.data?.message ||
                 'Gagal mengirim penilaian. Silakan coba lagi.';
 
-            setError(message);
+            setBarometerError(message);
+
+            // Jika server menyatakan sudah mengisi,
+            // sinkronkan kembali status dengan database.
+            if (err.response?.status === 422) {
+                try {
+                    const response = await api.get('/barometer');
+                    setBarometer(response.data.data || null);
+                } catch (refreshError) {
+                    console.error(
+                        'Gagal memperbarui data Barometer:',
+                        refreshError
+                    );
+                }
+            }
         } finally {
             setVoteLoading(false);
         }
     };
 
     const nextSlide = () => {
-        if (banners.length === 0) return;
+        if (!banners.length) return;
 
         setActiveSlide((prev) => (prev + 1) % banners.length);
     };
 
     const prevSlide = () => {
-        if (banners.length === 0) return;
+        if (!banners.length) return;
 
         setActiveSlide(
             (prev) => (prev - 1 + banners.length) % banners.length
@@ -331,6 +383,7 @@ export default function DashboardWarga() {
 
     const currentBanner = banners[activeSlide];
 
+    // Perhitungan statistik
     const totalSignatures = petitions.reduce(
         (total, petition) =>
             total + Number(petition.tanda_tangan_count || 0),
@@ -349,26 +402,35 @@ export default function DashboardWarga() {
         (action) => action.status !== 'selesai'
     );
 
-    const totalVotes = polls.reduce(
-        (total, poll) => total + Number(poll.suara_count || 0),
-        0
-    );
-
     const totalRsvp = actions.reduce(
         (total, action) => total + Number(action.rsvp_count || 0),
         0
     );
 
-    const totalInteractions = totalSignatures + totalVotes + totalRsvp;
-
-    const totalMonthlyVotes = pollResults.reduce(
-        (total, item) => total + Number(item.total || 0),
+    const totalVotes = polls.reduce(
+        (total, poll) => total + Number(poll.suara_count || 0),
         0
     );
+
+    const totalInteractions = totalSignatures + totalVotes + totalRsvp;
 
     const firstThreePetitions = petitions.slice(0, 3);
     const firstTwoPolls = polls.slice(0, 2);
     const firstTwoActions = actions.slice(0, 2);
+
+    const barometerResults = barometer?.hasil || {};
+    const barometerPercentages = barometer?.persentase || {};
+
+    const totalBarometerVotes = Number(
+        barometer?.total_partisipasi || 0
+    );
+
+    const barometerPeriod = barometer?.periode;
+
+    const barometerMonth = getMonthName(
+        barometerPeriod?.bulan,
+        barometerPeriod?.tahun
+    );
 
     return (
         <DashboardLayout
@@ -379,11 +441,13 @@ export default function DashboardWarga() {
 
                 <WelcomeBanner name={firstName} />
 
-                {/* ERROR */}
+                {/* ERROR DASHBOARD */}
                 {error && (
                     <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
                         <AlertCircle size={19} className="mt-0.5 shrink-0" />
+
                         <div className="flex-1">{error}</div>
+
                         <button
                             onClick={loadDashboard}
                             className="font-semibold underline"
@@ -393,7 +457,7 @@ export default function DashboardWarga() {
                     </div>
                 )}
 
-                {/* HIGHLIGHT */}
+                {/* HIGHLIGHT INFORMASI */}
                 <section>
                     <SectionHeading
                         title="Highlight Informasi"
@@ -408,8 +472,8 @@ export default function DashboardWarga() {
                             style={
                                 currentBanner.gambar
                                     ? {
-                                          backgroundImage: `linear-gradient(90deg, rgba(15, 45, 85, 0.94), rgba(15, 45, 85, 0.55)), url("${getImageUrl(currentBanner.gambar)}")`,
-                                      }
+                                        backgroundImage: `linear-gradient(90deg, rgba(15, 45, 85, 0.94), rgba(15, 45, 85, 0.55)), url("${getImageUrl(currentBanner.gambar)}")`,
+                                    }
                                     : {}
                             }
                         >
@@ -525,80 +589,146 @@ export default function DashboardWarga() {
                     </div>
                 </section>
 
-                {/* BAROMETER */}
+                {/* BAROMETER KEPUASAN PUBLIK */}
                 <section>
                     <SectionHeading
                         title="Barometer Kepuasan Publik"
-                        subtitle="Pantau hasil penilaian masyarakat terhadap pelayanan publik."
+                        subtitle="Penilaian masyarakat terhadap pelayanan publik yang diperbarui setiap bulan."
                     />
 
                     <div className="grid gap-5 xl:grid-cols-3">
+
+                        {/* HASIL BAROMETER */}
                         <div className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-2">
-                            <h3 className="font-bold text-slate-800">
-                                Hasil Polling Kepuasan Bulanan
-                            </h3>
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                    <h3 className="font-bold text-slate-800">
+                                        Hasil Penilaian Bulanan
+                                    </h3>
 
-                            <p className="mt-1 text-xs text-slate-500">
-                                Hasil suara pada polling bulanan yang tersedia.
-                            </p>
+                                    <p className="mt-1 text-xs text-slate-500">
+                                        {barometerMonth
+                                            ? `Periode ${barometerMonth}`
+                                            : 'Periode bulan berjalan'}
+                                    </p>
+                                </div>
 
-                            {monthlyPoll ? (
+                                <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
+                                    <CalendarDays size={14} />
+                                    Bulanan
+                                </span>
+                            </div>
+
+                            {barometerError ? (
+                                <div className="mt-5 rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-700">
+                                    <div className="flex items-start gap-2">
+                                        <AlertCircle size={17} className="mt-0.5 shrink-0" />
+                                        <span>{barometerError}</span>
+                                    </div>
+
+                                    <button
+                                        onClick={loadDashboard}
+                                        className="mt-3 text-xs font-semibold underline"
+                                    >
+                                        Muat ulang data
+                                    </button>
+                                </div>
+                            ) : loading && !barometer ? (
+                                <div className="mt-5">
+                                    <LoadingCard />
+                                </div>
+                            ) : barometer ? (
                                 <>
-                                    <h4 className="mt-5 text-sm font-semibold text-slate-700">
-                                        {monthlyPoll.pertanyaan}
-                                    </h4>
+                                    <div className="mt-6 grid grid-cols-2 gap-3">
+                                        <div className="rounded-xl bg-blue-50 p-4">
+                                            <p className="text-xs text-blue-700">
+                                                Total Partisipasi
+                                            </p>
 
-                                    <div className="mt-5 space-y-4">
-                                        {monthlyPoll.opsi?.map((option) => {
-                                            const result = pollResults.find(
-                                                (item) => item.pilihan === option
+                                            <p className="mt-1 text-2xl font-bold text-blue-900">
+                                                {formatNumber(totalBarometerVotes)}
+                                            </p>
+                                        </div>
+
+                                        <div className="rounded-xl bg-emerald-50 p-4">
+                                            <p className="text-xs text-emerald-700">
+                                                Penilaian Puas
+                                            </p>
+
+                                            <p className="mt-1 text-2xl font-bold text-emerald-900">
+                                                {Number(barometerPercentages.puas || 0).toLocaleString('id-ID')}%
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <div className="mt-6 space-y-5">
+                                        {barometerOptions.map((option) => {
+                                            const count = Number(
+                                                barometerResults[option.value] || 0
                                             );
 
-                                            const count = Number(result?.total || 0);
-                                            const percentage =
-                                                totalMonthlyVotes > 0
-                                                    ? (count / totalMonthlyVotes) * 100
-                                                    : 0;
+                                            const percentage = Number(
+                                                barometerPercentages[option.value] || 0
+                                            );
+
+                                            const Icon = option.icon;
+
+                                            const barColor = {
+                                                puas: 'bg-emerald-500',
+                                                cukup: 'bg-blue-500',
+                                                tidak_puas: 'bg-orange-500',
+                                            }[option.value];
 
                                             return (
-                                                <div key={option}>
-                                                    <div className="mb-2 flex justify-between gap-3 text-sm">
-                                                        <span className="font-medium text-slate-700">
-                                                            {option}
-                                                        </span>
-                                                        <span className="font-bold text-slate-800">
-                                                            {percentage.toFixed(1)}%
+                                                <div key={option.value}>
+                                                    <div className="mb-2 flex items-center justify-between gap-3">
+                                                        <div className="flex items-center gap-2">
+                                                            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                                                                <Icon size={16} />
+                                                            </div>
+
+                                                            <span className="text-sm font-semibold text-slate-700">
+                                                                {option.label}
+                                                            </span>
+                                                        </div>
+
+                                                        <span className="text-sm font-bold text-slate-800">
+                                                            {percentage.toLocaleString('id-ID')}%
                                                         </span>
                                                     </div>
 
-                                                    <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                                                    <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
                                                         <div
-                                                            className="h-full rounded-full bg-blue-600"
+                                                            className={`h-full rounded-full transition-all duration-500 ${barColor}`}
                                                             style={{
-                                                                width: `${percentage}%`,
+                                                                width: `${Math.min(percentage, 100)}%`,
                                                             }}
                                                         />
                                                     </div>
 
-                                                    <p className="mt-1 text-xs text-slate-500">
-                                                        {formatNumber(count)} suara
+                                                    <p className="mt-1.5 text-xs text-slate-500">
+                                                        {formatNumber(count)} penilaian
                                                     </p>
                                                 </div>
                                             );
                                         })}
                                     </div>
 
-                                    <p className="mt-5 text-xs text-slate-500">
-                                        Total suara: {formatNumber(totalMonthlyVotes)}
-                                    </p>
+                                    <div className="mt-6 border-t border-slate-100 pt-4">
+                                        <p className="text-xs leading-relaxed text-slate-500">
+                                            Hasil diperbarui berdasarkan penilaian warga pada bulan berjalan.
+                                            Setiap akun hanya dapat memberikan satu penilaian dalam satu bulan.
+                                        </p>
+                                    </div>
                                 </>
                             ) : (
-                                <div className="mt-6">
-                                    <EmptyState message="Belum ada polling kepuasan bulanan di database." />
+                                <div className="mt-5">
+                                    <EmptyState message="Data Barometer belum tersedia." />
                                 </div>
                             )}
                         </div>
 
+                        {/* TOP 3 SEKTOR PENGADUAN */}
                         <div className="rounded-2xl border border-slate-200 bg-white p-5">
                             <h3 className="font-bold text-slate-800">
                                 Top 3 Sektor Pengaduan
@@ -614,70 +744,104 @@ export default function DashboardWarga() {
                         </div>
                     </div>
 
-                    {/* VOTING */}
+                    {/* FORM PENILAIAN BAROMETER */}
                     <div className="mt-5 rounded-2xl border border-blue-100 bg-blue-50/60 p-5 md:p-6">
-                        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-                            <div>
-                                <h3 className="font-bold text-slate-800">
-                                    Bagaimana penilaian Anda terhadap pelayanan publik?
-                                </h3>
+                        <div className="flex flex-col gap-2">
+                            <h3 className="font-bold text-slate-800">
+                                Bagaimana penilaian Anda terhadap pelayanan publik?
+                            </h3>
 
-                                <p className="mt-1 text-sm text-slate-500">
-                                    Suara Anda akan direkam pada polling bulanan.
-                                </p>
-                            </div>
-
-                            {selectedVote ? (
-                                <div className="rounded-xl bg-emerald-100 px-4 py-3 text-sm font-semibold text-emerald-800">
-                                    <CheckCircle2 size={17} className="mr-2 inline" />
-                                    Terima kasih atas penilaian Anda!
-                                </div>
-                            ) : monthlyPoll?.opsi?.length ? (
-                                <div className="flex flex-wrap gap-2">
-                                    {monthlyPoll.opsi.map((option) => {
-                                        const normalized = option.toLowerCase();
-
-                                        let Icon = Minus;
-
-                                        if (
-                                            normalized.includes('puas') &&
-                                            !normalized.includes('tidak')
-                                        ) {
-                                            Icon = ThumbsUp;
-                                        } else if (
-                                            normalized.includes('tidak') ||
-                                            normalized.includes('kurang')
-                                        ) {
-                                            Icon = ThumbsDown;
-                                        }
-
-                                        return (
-                                            <VoteButton
-                                                key={option}
-                                                icon={Icon}
-                                                label={option}
-                                                disabled={voteLoading}
-                                                onClick={() => handleVote(option)}
-                                            />
-                                        );
-                                    })}
-                                </div>
-                            ) : (
-                                <span className="text-sm text-slate-500">
-                                    Polling belum tersedia.
-                                </span>
-                            )}
+                            <p className="text-sm text-slate-500">
+                                Pilih salah satu penilaian. Suara Anda akan direkam untuk periode bulan berjalan.
+                            </p>
                         </div>
 
+                        {barometerError && (
+                            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                                {barometerError}
+                            </div>
+                        )}
+
+                        {barometer?.sudah_mengisi ? (
+                            <div className="mt-5 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                                <CheckCircle2
+                                    size={21}
+                                    className="mt-0.5 shrink-0 text-emerald-600"
+                                />
+
+                                <div>
+                                    <p className="text-sm font-bold text-emerald-800">
+                                        Terima kasih atas partisipasi Anda!
+                                    </p>
+
+                                    <p className="mt-1 text-xs leading-relaxed text-emerald-700">
+                                        Anda sudah memberikan penilaian untuk periode ini.
+                                        Anda dapat kembali berpartisipasi pada bulan berikutnya.
+                                    </p>
+                                </div>
+                            </div>
+                        ) : isAuthenticated ? (
+                            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                                {barometerOptions.map((option) => {
+                                    const Icon = option.icon;
+
+                                    const styles = {
+                                        puas: 'border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:border-emerald-400',
+                                        cukup: 'border-blue-200 text-blue-700 hover:bg-blue-50 hover:border-blue-400',
+                                        tidak_puas: 'border-orange-200 text-orange-700 hover:bg-orange-50 hover:border-orange-400',
+                                    };
+
+                                    return (
+                                        <button
+                                            key={option.value}
+                                            type="button"
+                                            disabled={voteLoading || !barometer}
+                                            onClick={() => handleBarometerVote(option.value)}
+                                            className={`flex items-center gap-3 rounded-xl border bg-white p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${styles[option.value]}`}
+                                        >
+                                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-50">
+                                                <Icon size={20} />
+                                            </div>
+
+                                            <div>
+                                                <p className="text-sm font-bold">
+                                                    {option.label}
+                                                </p>
+
+                                                <p className="mt-1 text-[11px] text-slate-500">
+                                                    {option.description}
+                                                </p>
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <div className="mt-5 flex flex-col gap-3 rounded-xl border border-blue-100 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+                                <p className="text-sm text-slate-600">
+                                    Login terlebih dahulu untuk memberikan penilaian.
+                                </p>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAuthPrompt(true)}
+                                    className="rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800"
+                                >
+                                    Masuk untuk Menilai
+                                </button>
+                            </div>
+                        )}
+
                         {voteLoading && (
-                            <p className="mt-3 text-xs text-blue-700">
-                                Mengirim penilaian...
+                            <p className="mt-4 flex items-center gap-2 text-xs font-medium text-blue-700">
+                                <RefreshCw size={14} className="animate-spin" />
+                                Mengirim penilaian dan memperbarui hasil...
                             </p>
                         )}
                     </div>
                 </section>
 
-                {/* PETISI DAN POLLING */}
+                {/* TRANSPARANSI PARTISIPASI */}
                 <section>
                     <SectionHeading
                         title="Transparansi Partisipasi"
@@ -685,6 +849,7 @@ export default function DashboardWarga() {
                     />
 
                     <div className="grid gap-5 xl:grid-cols-2">
+
                         {/* PETISI */}
                         <div className="rounded-2xl border border-slate-200 bg-white p-5">
                             <div className="flex items-center justify-between gap-3">
@@ -692,6 +857,7 @@ export default function DashboardWarga() {
                                     <h3 className="font-bold text-slate-800">
                                         Transparansi Petisi
                                     </h3>
+
                                     <p className="mt-1 text-xs text-slate-500">
                                         Perkembangan dukungan masyarakat
                                     </p>
@@ -705,6 +871,7 @@ export default function DashboardWarga() {
                                     <p className="text-xs text-blue-700">
                                         Total Petisi
                                     </p>
+
                                     <p className="mt-1 text-2xl font-bold text-blue-900">
                                         {formatNumber(petitions.length)}
                                     </p>
@@ -714,6 +881,7 @@ export default function DashboardWarga() {
                                     <p className="text-xs text-orange-700">
                                         Total Dukungan
                                     </p>
+
                                     <p className="mt-1 text-2xl font-bold text-orange-900">
                                         {formatNumber(totalSignatures)}
                                     </p>
@@ -766,6 +934,7 @@ export default function DashboardWarga() {
                                                     <span>
                                                         {formatNumber(signatures)} dukungan
                                                     </span>
+
                                                     <span>
                                                         Target {formatNumber(target)}
                                                     </span>
@@ -787,13 +956,14 @@ export default function DashboardWarga() {
                             </Link>
                         </div>
 
-                        {/* POLLING */}
+                        {/* POLLING BIASA */}
                         <div className="rounded-2xl border border-slate-200 bg-white p-5">
                             <div className="flex items-center justify-between gap-3">
                                 <div>
                                     <h3 className="font-bold text-slate-800">
                                         Transparansi Polling
                                     </h3>
+
                                     <p className="mt-1 text-xs text-slate-500">
                                         Hasil dan tindak lanjut polling publik
                                     </p>
@@ -849,7 +1019,7 @@ export default function DashboardWarga() {
                     </div>
                 </section>
 
-                {/* MONITOR AKSI */}
+                {/* MONITOR AKSI PUBLIK */}
                 <section>
                     <div className="flex flex-wrap items-end justify-between gap-3">
                         <SectionHeading
@@ -925,7 +1095,7 @@ export default function DashboardWarga() {
                     )}
                 </section>
 
-                {/* LAYANAN */}
+                {/* LAYANAN SIKAP */}
                 <section>
                     <SectionHeading
                         title="Layanan SIKAP"
@@ -981,16 +1151,82 @@ export default function DashboardWarga() {
                     </p>
                 </footer>
             </div>
+
+            {/* MODAL LOGIN / DAFTAR UNTUK GUEST */}
+            {showAuthPrompt && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+                    onClick={() => setShowAuthPrompt(false)}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="auth-prompt-title"
+                        className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <button
+                            onClick={() => setShowAuthPrompt(false)}
+                            aria-label="Tutup modal"
+                            className="absolute right-4 top-4 rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                        >
+                            <X size={19} />
+                        </button>
+
+                        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-blue-700">
+                            <Vote size={26} />
+                        </div>
+
+                        <h2
+                            id="auth-prompt-title"
+                            className="mt-4 text-center text-xl font-bold text-slate-800"
+                        >
+                            Masuk untuk Berpartisipasi
+                        </h2>
+
+                        <p className="mt-2 text-center text-sm leading-relaxed text-slate-500">
+                            Kamu bisa melihat hasil Barometer dan polling secara bebas.
+                            Namun, untuk memberikan penilaian dan berpartisipasi,
+                            silakan masuk atau buat akun terlebih dahulu.
+                        </p>
+
+                        <div className="mt-6 grid grid-cols-2 gap-3">
+                            <Link
+                                to="/login"
+                                className="rounded-xl bg-blue-700 px-4 py-3 text-center text-sm font-semibold text-white transition hover:bg-blue-800"
+                            >
+                                Masuk
+                            </Link>
+
+                            <Link
+                                to="/register"
+                                className="rounded-xl border border-blue-200 px-4 py-3 text-center text-sm font-semibold text-blue-700 transition hover:bg-blue-50"
+                            >
+                                Daftar
+                            </Link>
+                        </div>
+
+                        <button
+                            onClick={() => setShowAuthPrompt(false)}
+                            className="mt-3 w-full rounded-xl px-4 py-2.5 text-sm font-medium text-slate-500 transition hover:bg-slate-100"
+                        >
+                            Nanti saja
+                        </button>
+                    </div>
+                </div>
+            )}
         </DashboardLayout>
     );
 }
 
+// Judul setiap bagian
 function SectionHeading({ title, subtitle }) {
     return (
         <div className="mb-5">
             <h2 className="text-lg font-bold text-slate-800">
                 {title}
             </h2>
+
             <p className="mt-1 text-sm text-slate-500">
                 {subtitle}
             </p>
@@ -998,6 +1234,7 @@ function SectionHeading({ title, subtitle }) {
     );
 }
 
+// Kartu statistik
 function StatCard({ icon: Icon, title, value, description, color }) {
     const colors = {
         blue: 'bg-blue-50 text-blue-700',
@@ -1016,7 +1253,9 @@ function StatCard({ icon: Icon, title, value, description, color }) {
                 <TrendingUp size={17} className="text-emerald-500" />
             </div>
 
-            <p className="mt-5 text-sm text-slate-500">{title}</p>
+            <p className="mt-5 text-sm text-slate-500">
+                {title}
+            </p>
 
             <p className="mt-1 text-2xl font-bold text-slate-800">
                 {value}
@@ -1029,19 +1268,7 @@ function StatCard({ icon: Icon, title, value, description, color }) {
     );
 }
 
-function VoteButton({ icon: Icon, label, onClick, disabled }) {
-    return (
-        <button
-            onClick={onClick}
-            disabled={disabled}
-            className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-800 transition hover:border-blue-500 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-            <Icon size={17} />
-            {label}
-        </button>
-    );
-}
-
+// Tampilan loading
 function LoadingCard() {
     return (
         <div className="flex min-h-28 items-center justify-center rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-500">
@@ -1051,6 +1278,7 @@ function LoadingCard() {
     );
 }
 
+// Tampilan ketika data kosong
 function EmptyState({ message }) {
     return (
         <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">

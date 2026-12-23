@@ -6,7 +6,7 @@ import {
     Routes,
 } from 'react-router-dom';
 
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 
 // ========================================
@@ -53,7 +53,6 @@ import ManajemenAdmin from './pages/super-admin/ManajemenAdmin';
 import ManajemenPengguna from './pages/super-admin/ManajemenPengguna';
 import ManajemenHakAkses from './pages/super-admin/ManajemenHakAkses';
 import MonitoringAktivitas from './pages/super-admin/MonitoringAktivitas';
-import LaporanSistem from './pages/super-admin/LaporanSistem';
 import PengaturanSistem from './pages/super-admin/PengaturanSistem';
 import KelolaBanner from './pages/super-admin/KelolaBanner';
 
@@ -70,6 +69,48 @@ const superAdminRole = ['super_admin'];
 const semuaRole = ['user', 'admin', 'super_admin'];
 
 // ========================================
+// HALAMAN AWAL BERDASARKAN ROLE
+// ========================================
+
+function HomeRoute() {
+    const { user, loading, isAuthenticated } = useAuth();
+
+    if (loading) {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-gray-50">
+                <div className="text-center">
+                    <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-4 border-blue-200 border-t-[#173F75]" />
+
+                    <p className="text-sm font-medium text-gray-600">
+                        Memuat SIKAP...
+                    </p>
+                </div>
+            </div>
+        );
+    }
+
+    // Guest diarahkan ke tampilan Portal Warga
+    if (!isAuthenticated || !user) {
+        return <DashboardWarga />;
+    }
+
+    // Arahkan pengguna sesuai role
+    if (user.peran === 'super_admin') {
+        return <Navigate to="/super-admin/dashboard" replace />;
+    }
+
+    if (user.peran === 'admin') {
+        return <Navigate to="/admin/dashboard" replace />;
+    }
+
+    if (user.peran === 'user') {
+        return <Navigate to="/dashboard" replace />;
+    }
+
+    return <Navigate to="/login" replace />;
+}
+
+// ========================================
 // APP
 // ========================================
 
@@ -80,13 +121,18 @@ function App() {
                 <Routes>
 
                     {/* ==================================
-                        AUTENTIKASI
+                        HALAMAN AWAL
                     ================================== */}
 
                     <Route
                         path="/"
-                        element={<Navigate to="/login" replace />}
+                        element={<HomeRoute />}
                     />
+
+
+                    {/* ==================================
+                        AUTENTIKASI
+                    ================================== */}
 
                     <Route
                         path="/login"
@@ -101,12 +147,16 @@ function App() {
 
                     {/* ==================================
                         DASHBOARD WARGA
+                        WARGA + GUEST
                     ================================== */}
 
                     <Route
                         path="/dashboard"
                         element={
-                            <ProtectedRoute allowedRoles={wargaRole}>
+                            <ProtectedRoute
+                                allowedRoles={wargaRole}
+                                allowGuest
+                            >
                                 <DashboardWarga />
                             </ProtectedRoute>
                         }
@@ -114,13 +164,17 @@ function App() {
 
 
                     {/* ==================================
-                        HALAMAN LAYANAN WARGA
+                        HALAMAN PUBLIK WARGA
+                        SEMUA ROLE + GUEST
                     ================================== */}
 
                     <Route
                         path="/informasi"
                         element={
-                            <ProtectedRoute allowedRoles={semuaRole}>
+                            <ProtectedRoute
+                                allowedRoles={semuaRole}
+                                allowGuest
+                            >
                                 <InformasiResmi />
                             </ProtectedRoute>
                         }
@@ -129,7 +183,10 @@ function App() {
                     <Route
                         path="/media-sosial"
                         element={
-                            <ProtectedRoute allowedRoles={semuaRole}>
+                            <ProtectedRoute
+                                allowedRoles={semuaRole}
+                                allowGuest
+                            >
                                 <MediaSosial />
                             </ProtectedRoute>
                         }
@@ -138,7 +195,10 @@ function App() {
                     <Route
                         path="/panggung-aksi"
                         element={
-                            <ProtectedRoute allowedRoles={semuaRole}>
+                            <ProtectedRoute
+                                allowedRoles={semuaRole}
+                                allowGuest
+                            >
                                 <PanggungAksi />
                             </ProtectedRoute>
                         }
@@ -147,16 +207,27 @@ function App() {
                     <Route
                         path="/bantuan-darurat"
                         element={
-                            <ProtectedRoute allowedRoles={semuaRole}>
+                            <ProtectedRoute
+                                allowedRoles={semuaRole}
+                                allowGuest
+                            >
                                 <BantuanDarurat />
                             </ProtectedRoute>
                         }
                     />
 
+
+                    {/* ==================================
+                        AKUN WARGA
+                        KHUSUS WARGA LOGIN
+                    ================================== */}
+
                     <Route
                         path="/akun"
                         element={
-                            <ProtectedRoute allowedRoles={wargaRole}>
+                            <ProtectedRoute
+                                allowedRoles={wargaRole}
+                            >
                                 <AkunSaya />
                             </ProtectedRoute>
                         }
@@ -165,12 +236,15 @@ function App() {
 
                     {/* ==================================
                         DASHBOARD ADMIN
+                        ADMIN + SUPER ADMIN
                     ================================== */}
 
                     <Route
                         path="/admin/dashboard"
                         element={
-                            <ProtectedRoute allowedRoles={adminRoles}>
+                            <ProtectedRoute
+                                allowedRoles={adminRoles}
+                            >
                                 <DashboardAdmin />
                             </ProtectedRoute>
                         }
@@ -185,7 +259,9 @@ function App() {
                     <Route
                         path="/admin/informasi"
                         element={
-                            <ProtectedRoute allowedRoles={adminRoles}>
+                            <ProtectedRoute
+                                allowedRoles={adminRoles}
+                            >
                                 <InformasiAdmin />
                             </ProtectedRoute>
                         }
@@ -194,7 +270,9 @@ function App() {
                     <Route
                         path="/admin/media-sosial"
                         element={
-                            <ProtectedRoute allowedRoles={adminRoles}>
+                            <ProtectedRoute
+                                allowedRoles={adminRoles}
+                            >
                                 <MediaSosialAdmin />
                             </ProtectedRoute>
                         }
@@ -203,7 +281,9 @@ function App() {
                     <Route
                         path="/admin/panggung-aksi"
                         element={
-                            <ProtectedRoute allowedRoles={adminRoles}>
+                            <ProtectedRoute
+                                allowedRoles={adminRoles}
+                            >
                                 <PanggungAksiAdmin />
                             </ProtectedRoute>
                         }
@@ -212,16 +292,26 @@ function App() {
                     <Route
                         path="/admin/bantuan-darurat"
                         element={
-                            <ProtectedRoute allowedRoles={adminRoles}>
+                            <ProtectedRoute
+                                allowedRoles={adminRoles}
+                            >
                                 <BantuanDaruratAdmin />
                             </ProtectedRoute>
                         }
                     />
 
+
+                    {/* ==================================
+                        AKUN ADMIN
+                        KHUSUS ADMIN
+                    ================================== */}
+
                     <Route
                         path="/admin/akun"
                         element={
-                            <ProtectedRoute allowedRoles={['admin']}>
+                            <ProtectedRoute
+                                allowedRoles={['admin']}
+                            >
                                 <AkunAdmin />
                             </ProtectedRoute>
                         }
@@ -235,7 +325,9 @@ function App() {
                     <Route
                         path="/super-admin/dashboard"
                         element={
-                            <ProtectedRoute allowedRoles={superAdminRole}>
+                            <ProtectedRoute
+                                allowedRoles={superAdminRole}
+                            >
                                 <DashboardSuperAdmin />
                             </ProtectedRoute>
                         }
@@ -249,7 +341,9 @@ function App() {
                     <Route
                         path="/super-admin/admin"
                         element={
-                            <ProtectedRoute allowedRoles={superAdminRole}>
+                            <ProtectedRoute
+                                allowedRoles={superAdminRole}
+                            >
                                 <ManajemenAdmin />
                             </ProtectedRoute>
                         }
@@ -258,7 +352,9 @@ function App() {
                     <Route
                         path="/super-admin/pengguna"
                         element={
-                            <ProtectedRoute allowedRoles={superAdminRole}>
+                            <ProtectedRoute
+                                allowedRoles={superAdminRole}
+                            >
                                 <ManajemenPengguna />
                             </ProtectedRoute>
                         }
@@ -267,7 +363,9 @@ function App() {
                     <Route
                         path="/super-admin/hak-akses"
                         element={
-                            <ProtectedRoute allowedRoles={superAdminRole}>
+                            <ProtectedRoute
+                                allowedRoles={superAdminRole}
+                            >
                                 <ManajemenHakAkses />
                             </ProtectedRoute>
                         }
@@ -276,17 +374,10 @@ function App() {
                     <Route
                         path="/super-admin/aktivitas"
                         element={
-                            <ProtectedRoute allowedRoles={superAdminRole}>
+                            <ProtectedRoute
+                                allowedRoles={superAdminRole}
+                            >
                                 <MonitoringAktivitas />
-                            </ProtectedRoute>
-                        }
-                    />
-
-                    <Route
-                        path="/super-admin/laporan"
-                        element={
-                            <ProtectedRoute allowedRoles={superAdminRole}>
-                                <LaporanSistem />
                             </ProtectedRoute>
                         }
                     />
@@ -294,7 +385,9 @@ function App() {
                     <Route
                         path="/super-admin/pengaturan"
                         element={
-                            <ProtectedRoute allowedRoles={superAdminRole}>
+                            <ProtectedRoute
+                                allowedRoles={superAdminRole}
+                            >
                                 <PengaturanSistem />
                             </ProtectedRoute>
                         }
@@ -303,16 +396,25 @@ function App() {
                     <Route
                         path="/super-admin/banner"
                         element={
-                            <ProtectedRoute allowedRoles={superAdminRole}>
+                            <ProtectedRoute
+                                allowedRoles={superAdminRole}
+                            >
                                 <KelolaBanner />
                             </ProtectedRoute>
                         }
                     />
 
+
+                    {/* ==================================
+                        AKUN SUPER ADMIN
+                    ================================== */}
+
                     <Route
                         path="/super-admin/akun"
                         element={
-                            <ProtectedRoute allowedRoles={superAdminRole}>
+                            <ProtectedRoute
+                                allowedRoles={superAdminRole}
+                            >
                                 <AkunSuperAdmin />
                             </ProtectedRoute>
                         }
@@ -325,7 +427,7 @@ function App() {
 
                     <Route
                         path="*"
-                        element={<Navigate to="/login" replace />}
+                        element={<Navigate to="/" replace />}
                     />
 
                 </Routes>

@@ -1,150 +1,39 @@
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Activity,
     Search,
-    Filter,
+    RefreshCw,
+    CalendarDays,
+    UserRound,
+    ShieldCheck,
+    CheckCircle2,
+    XCircle,
+    Clock3,
     Eye,
     X,
-    Clock,
-    User,
-    ShieldCheck,
-    AlertTriangle,
-    LogIn,
+    ChevronLeft,
+    ChevronRight,
+    Filter,
+    AlertCircle,
+    LoaderCircle,
+    Globe,
+    Mail,
+    Monitor,
     FileText,
-    MessageSquare,
-    Users,
-    Settings,
-    CalendarDays,
-    RefreshCw,
 } from 'lucide-react';
+
 import DashboardLayout from '../../layouts/DashboardLayout';
+import api from '../../api/axios';
 
-const aktivitasAwal = [
-    {
-        id: 1,
-        nama: 'Andi Saputra',
-        email: 'andi@email.com',
-        role: 'admin',
-        aktivitas: 'Membuat informasi resmi',
-        kategori: 'Informasi',
-        detail: 'Membuat berita berjudul "Program Peningkatan Fasilitas Pendidikan".',
-        waktu: '2026-12-06T07:30:00',
-        status: 'berhasil',
-        ip: '192.168.1.10',
-    },
-    {
-        id: 2,
-        nama: 'Siti Rahmawati',
-        email: 'siti@email.com',
-        role: 'user',
-        aktivitas: 'Membuat postingan',
-        kategori: 'Media Sosial',
-        detail: 'Membuat postingan aspirasi mengenai kondisi jalan rusak.',
-        waktu: '2026-12-06T07:15:00',
-        status: 'berhasil',
-        ip: '192.168.1.15',
-    },
-    {
-        id: 3,
-        nama: 'Bima Wahyu',
-        email: 'bima@email.com',
-        role: 'super_admin',
-        aktivitas: 'Mengubah hak akses',
-        kategori: 'Sistem',
-        detail: 'Mengubah konfigurasi izin akses untuk role Administrator.',
-        waktu: '2026-12-06T06:50:00',
-        status: 'berhasil',
-        ip: '192.168.1.20',
-    },
-    {
-        id: 4,
-        nama: 'Budi Santoso',
-        email: 'budi@email.com',
-        role: 'user',
-        aktivitas: 'Login gagal',
-        kategori: 'Autentikasi',
-        detail: 'Percobaan login gagal karena email atau kata sandi tidak sesuai.',
-        waktu: '2026-12-06T06:30:00',
-        status: 'mencurigakan',
-        ip: '103.20.10.25',
-    },
-    {
-        id: 5,
-        nama: 'Dewi Anggraini',
-        email: 'dewi@email.com',
-        role: 'admin',
-        aktivitas: 'Memoderasi postingan',
-        kategori: 'Moderasi',
-        detail: 'Menyembunyikan postingan yang dilaporkan oleh pengguna.',
-        waktu: '2026-12-05T16:45:00',
-        status: 'berhasil',
-        ip: '192.168.1.12',
-    },
-    {
-        id: 6,
-        nama: 'Rizky Pratama',
-        email: 'rizky@email.com',
-        role: 'user',
-        aktivitas: 'Mengisi polling',
-        kategori: 'Partisipasi',
-        detail: 'Mengirimkan suara pada polling kebijakan fasilitas umum.',
-        waktu: '2026-12-05T15:20:00',
-        status: 'berhasil',
-        ip: '192.168.1.18',
-    },
-    {
-        id: 7,
-        nama: 'Andi Saputra',
-        email: 'andi@email.com',
-        role: 'admin',
-        aktivitas: 'Menghapus informasi',
-        kategori: 'Informasi',
-        detail: 'Menghapus informasi yang sudah tidak berlaku.',
-        waktu: '2026-12-05T14:10:00',
-        status: 'berhasil',
-        ip: '192.168.1.10',
-    },
-    {
-        id: 8,
-        nama: 'Nadia Putri',
-        email: 'nadia@email.com',
-        role: 'user',
-        aktivitas: 'Login gagal',
-        kategori: 'Autentikasi',
-        detail: 'Percobaan login gagal berulang kali.',
-        waktu: '2026-12-05T12:30:00',
-        status: 'mencurigakan',
-        ip: '103.20.10.25',
-    },
-    {
-        id: 9,
-        nama: 'Bima Wahyu',
-        email: 'bima@email.com',
-        role: 'super_admin',
-        aktivitas: 'Menambahkan administrator',
-        kategori: 'Manajemen Pengguna',
-        detail: 'Menambahkan akun administrator baru ke dalam sistem.',
-        waktu: '2026-12-04T10:00:00',
-        status: 'berhasil',
-        ip: '192.168.1.20',
-    },
-    {
-        id: 10,
-        nama: 'Fajar Hidayat',
-        email: 'fajar@email.com',
-        role: 'user',
-        aktivitas: 'Mengirim laporan',
-        kategori: 'Partisipasi',
-        detail: 'Mengirim laporan terkait fasilitas umum.',
-        waktu: '2026-12-04T09:15:00',
-        status: 'berhasil',
-        ip: '192.168.1.30',
-    },
-];
+const formatTanggal = (tanggal) => {
+    if (!tanggal) return '-';
 
-const formatWaktu = (waktu) => {
-    return new Date(waktu).toLocaleString('id-ID', {
+    const date = new Date(tanggal);
+
+    if (Number.isNaN(date.getTime())) return '-';
+
+    return date.toLocaleString('id-ID', {
         day: '2-digit',
         month: 'long',
         year: 'numeric',
@@ -153,444 +42,788 @@ const formatWaktu = (waktu) => {
     });
 };
 
-const formatRelatif = (waktu) => {
-    const selisih = Math.max(0, Date.now() - new Date(waktu).getTime());
-    const menit = Math.floor(selisih / 60000);
+const formatTanggalSingkat = (tanggal) => {
+    if (!tanggal) return '-';
 
-    if (menit < 1) return 'Baru saja';
-    if (menit < 60) return `${menit} menit lalu`;
+    const date = new Date(tanggal);
 
-    const jam = Math.floor(menit / 60);
-    if (jam < 24) return `${jam} jam lalu`;
+    if (Number.isNaN(date.getTime())) return '-';
 
-    const hari = Math.floor(jam / 24);
-    return `${hari} hari lalu`;
+    return date.toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
 };
 
-const roleLabel = {
-    user: 'Warga',
-    admin: 'Administrator',
-    super_admin: 'Super Admin',
-};
-
-function RoleBadge({ role }) {
-    const warna = {
-        user: 'bg-blue-50 text-blue-700',
-        admin: 'bg-orange-50 text-orange-700',
-        super_admin: 'bg-purple-50 text-purple-700',
+const labelRole = (role) => {
+    const roles = {
+        super_admin: 'Super Admin',
+        admin: 'Administrator',
+        user: 'Warga',
     };
 
-    return (
-        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${warna[role] || 'bg-slate-100 text-slate-600'}`}>
-            {roleLabel[role] || role}
-        </span>
-    );
-}
+    return roles[role] || role || 'Tidak diketahui';
+};
 
-function StatusBadge({ status }) {
-    if (status === 'mencurigakan') {
-        return (
-            <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">
-                <AlertTriangle size={13} />
-                Mencurigakan
-            </span>
-        );
+const labelStatus = (status) => {
+    if (status === 'berhasil') return 'Berhasil';
+    if (status === 'gagal') return 'Gagal';
+
+    return status || 'Tidak diketahui';
+};
+
+const getRoleStyle = (role) => {
+    switch (role) {
+        case 'super_admin':
+            return 'bg-purple-50 text-purple-700 border-purple-200';
+        case 'admin':
+            return 'bg-blue-50 text-blue-700 border-blue-200';
+        case 'user':
+            return 'bg-slate-100 text-slate-600 border-slate-200';
+        default:
+            return 'bg-gray-100 text-gray-600 border-gray-200';
+    }
+};
+
+const getStatusStyle = (status) => {
+    if (status === 'berhasil') {
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
     }
 
-    return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-700">
-            <ShieldCheck size={13} />
-            Berhasil
-        </span>
-    );
-}
+    if (status === 'gagal') {
+        return 'bg-red-50 text-red-700 border-red-200';
+    }
 
-function StatCard({ title, value, description, icon: Icon, color }) {
-    const warna = {
-        blue: 'bg-blue-50 text-blue-700',
-        green: 'bg-green-50 text-green-700',
-        red: 'bg-red-50 text-red-700',
-    };
+    return 'bg-gray-100 text-gray-600 border-gray-200';
+};
 
-    return (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-            <div className="flex items-center justify-between">
-                <div>
-                    <p className="text-sm text-slate-500">{title}</p>
-                    <h3 className="mt-2 text-2xl font-bold text-slate-800">
-                        {value}
-                    </h3>
-                </div>
-                <div className={`flex h-12 w-12 items-center justify-center rounded-xl ${warna[color]}`}>
-                    <Icon size={23} />
-                </div>
-            </div>
-            <p className="mt-3 text-xs text-slate-500">{description}</p>
-        </div>
-    );
-}
-
-function DetailModal({ data, onClose }) {
-    if (!data) return null;
-
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-            <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white shadow-xl">
-                <div className="flex items-center justify-between border-b border-slate-200 p-5">
-                    <div>
-                        <h3 className="text-lg font-bold text-slate-800">
-                            Detail Aktivitas
-                        </h3>
-                        <p className="mt-1 text-sm text-slate-500">
-                            Informasi lengkap riwayat aktivitas
-                        </p>
-                    </div>
-                    <button
-                        onClick={onClose}
-                        className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
-                    >
-                        <X size={20} />
-                    </button>
-                </div>
-
-                <div className="space-y-4 p-5">
-                    <div className="rounded-xl bg-slate-50 p-4">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                            Aktivitas
-                        </p>
-                        <p className="mt-2 font-bold text-slate-800">
-                            {data.aktivitas}
-                        </p>
-                        <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                            {data.detail}
-                        </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div>
-                            <p className="text-xs text-slate-500">Nama pengguna</p>
-                            <p className="mt-1 font-semibold text-slate-800">{data.nama}</p>
-                        </div>
-                        <div>
-                            <p className="text-xs text-slate-500">Email</p>
-                            <p className="mt-1 break-all font-semibold text-slate-800">{data.email}</p>
-                        </div>
-                        <div>
-                            <p className="text-xs text-slate-500">Role</p>
-                            <div className="mt-1">
-                                <RoleBadge role={data.role} />
-                            </div>
-                        </div>
-                        <div>
-                            <p className="text-xs text-slate-500">Kategori</p>
-                            <p className="mt-1 font-semibold text-slate-800">{data.kategori}</p>
-                        </div>
-                        <div>
-                            <p className="text-xs text-slate-500">Waktu kejadian</p>
-                            <p className="mt-1 font-semibold text-slate-800">{formatWaktu(data.waktu)}</p>
-                        </div>
-                        <div>
-                            <p className="text-xs text-slate-500">Alamat IP</p>
-                            <p className="mt-1 font-semibold text-slate-800">{data.ip}</p>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center justify-between border-t border-slate-100 pt-4">
-                        <span className="text-sm text-slate-500">Status aktivitas</span>
-                        <StatusBadge status={data.status} />
-                    </div>
-                </div>
-
-                <div className="border-t border-slate-200 p-5">
-                    <button
-                        onClick={onClose}
-                        className="w-full rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
-                    >
-                        Tutup
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
-}
+const normalisasiAktivitas = (item) => ({
+    id: item.id,
+    nama: item.nama_pengguna || item.nama || 'Pengguna tidak diketahui',
+    email: item.email_pengguna || item.email || '-',
+    role: item.peran || item.role || null,
+    aktivitas: item.aktivitas || '-',
+    kategori: item.kategori || 'Lainnya',
+    detail: item.detail || '-',
+    waktu: item.created_at || item.waktu || item.dibuat_pada || null,
+    status: item.status || 'berhasil',
+    ip: item.ip_address || item.ip || '-',
+    userAgent: item.user_agent || '-',
+});
 
 export default function MonitoringAktivitas() {
-    const [aktivitas, setAktivitas] = useState(aktivitasAwal);
-    const [pencarian, setPencarian] = useState('');
-    const [filterRole, setFilterRole] = useState('semua');
-    const [filterKategori, setFilterKategori] = useState('semua');
-    const [filterStatus, setFilterStatus] = useState('semua');
-    const [tanggal, setTanggal] = useState('');
-    const [aktivitasTerpilih, setAktivitasTerpilih] = useState(null);
+    const [aktivitas, setAktivitas] = useState([]);
+    const [stats, setStats] = useState({
+        total: 0,
+        hari_ini: 0,
+        berhasil: 0,
+        gagal: 0,
+    });
 
-    const hasilFilter = useMemo(() => {
-        return aktivitas.filter(item => {
-            const cocokCari =
-                item.nama.toLowerCase().includes(pencarian.toLowerCase()) ||
-                item.email.toLowerCase().includes(pencarian.toLowerCase()) ||
-                item.aktivitas.toLowerCase().includes(pencarian.toLowerCase());
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [refreshing, setRefreshing] = useState(false);
 
-            const cocokRole = filterRole === 'semua' || item.role === filterRole;
-            const cocokKategori = filterKategori === 'semua' || item.kategori === filterKategori;
-            const cocokStatus = filterStatus === 'semua' || item.status === filterStatus;
-            const cocokTanggal = !tanggal || item.waktu.slice(0, 10) === tanggal;
+    const [search, setSearch] = useState('');
+    const [filterRole, setFilterRole] = useState('');
+    const [filterKategori, setFilterKategori] = useState('');
+    const [filterStatus, setFilterStatus] = useState('');
+    const [filterTanggal, setFilterTanggal] = useState('');
 
-            return cocokCari && cocokRole && cocokKategori && cocokStatus && cocokTanggal;
-        });
-    }, [aktivitas, pencarian, filterRole, filterKategori, filterStatus, tanggal]);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [lastPage, setLastPage] = useState(1);
+    const [totalData, setTotalData] = useState(0);
 
-    const hariIni = new Date().toISOString().slice(0, 10);
-    const totalHariIni = aktivitas.filter(item => item.waktu.slice(0, 10) === hariIni).length;
-    const totalMencurigakan = aktivitas.filter(item => item.status === 'mencurigakan').length;
+    const [selectedAktivitas, setSelectedAktivitas] = useState(null);
+
+    const ambilAktivitas = useCallback(async (isRefresh = false) => {
+        try {
+            if (isRefresh) {
+                setRefreshing(true);
+            } else {
+                setLoading(true);
+            }
+
+            setError('');
+
+            const response = await api.get('/super-admin/aktivitas', {
+                params: {
+                    page: currentPage,
+                    q: search || undefined,
+                    role: filterRole || undefined,
+                    kategori: filterKategori || undefined,
+                    status: filterStatus || undefined,
+                    tanggal: filterTanggal || undefined,
+                },
+            });
+
+            const hasil = response.data;
+
+            // Mendukung format Laravel paginator:
+            // { data: { data: [...], current_page, last_page, total }, stats: {...} }
+            const paginator = hasil.data;
+
+            let daftarData = [];
+
+            if (Array.isArray(paginator)) {
+                daftarData = paginator;
+            } else if (Array.isArray(paginator?.data)) {
+                daftarData = paginator.data;
+            } else if (Array.isArray(hasil.data)) {
+                daftarData = hasil.data;
+            } else if (Array.isArray(hasil)) {
+                daftarData = hasil;
+            }
+
+            setAktivitas(daftarData.map(normalisasiAktivitas));
+
+            setCurrentPage(
+                Number(paginator?.current_page || currentPage)
+            );
+
+            setLastPage(
+                Number(paginator?.last_page || 1)
+            );
+
+            setTotalData(
+                Number(paginator?.total ?? daftarData.length)
+            );
+
+            if (hasil.stats) {
+                setStats({
+                    total: Number(hasil.stats.total || 0),
+                    hari_ini: Number(
+                        hasil.stats.hari_ini || hasil.stats.hari_ini_total || 0
+                    ),
+                    berhasil: Number(hasil.stats.berhasil || 0),
+                    gagal: Number(hasil.stats.gagal || 0),
+                });
+            } else {
+                setStats({
+                    total: Number(paginator?.total || daftarData.length),
+                    hari_ini: 0,
+                    berhasil: 0,
+                    gagal: 0,
+                });
+            }
+        } catch (err) {
+            console.error('Gagal mengambil aktivitas:', err);
+
+            setError(
+                err.response?.data?.message ||
+                'Gagal mengambil data aktivitas. Periksa koneksi API dan coba lagi.'
+            );
+
+            setAktivitas([]);
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
+    }, [
+        currentPage,
+        search,
+        filterRole,
+        filterKategori,
+        filterStatus,
+        filterTanggal,
+    ]);
+
+    useEffect(() => {
+        ambilAktivitas();
+    }, [ambilAktivitas]);
+
+    const ubahFilter = (setter, value) => {
+        setter(value);
+        setCurrentPage(1);
+    };
 
     const resetFilter = () => {
-        setPencarian('');
-        setFilterRole('semua');
-        setFilterKategori('semua');
-        setFilterStatus('semua');
-        setTanggal('');
+        setSearch('');
+        setFilterRole('');
+        setFilterKategori('');
+        setFilterStatus('');
+        setFilterTanggal('');
+        setCurrentPage(1);
     };
 
-    const muatUlang = () => {
-        setAktivitas(aktivitasAwal);
-        resetFilter();
-        setAktivitasTerpilih(null);
+    const adaFilter = useMemo(() => {
+        return Boolean(
+            search ||
+            filterRole ||
+            filterKategori ||
+            filterStatus ||
+            filterTanggal
+        );
+    }, [
+        search,
+        filterRole,
+        filterKategori,
+        filterStatus,
+        filterTanggal,
+    ]);
+
+    const gantiHalaman = (page) => {
+        if (page < 1 || page > lastPage) return;
+        setCurrentPage(page);
     };
+
+    const statistik = [
+        {
+            label: 'Total Aktivitas',
+            value: stats.total,
+            icon: Activity,
+            color: 'bg-blue-50 text-blue-600',
+            description: 'Seluruh aktivitas tercatat',
+        },
+        {
+            label: 'Aktivitas Hari Ini',
+            value: stats.hari_ini,
+            icon: CalendarDays,
+            color: 'bg-orange-50 text-orange-600',
+            description: 'Aktivitas pada hari ini',
+        },
+        {
+            label: 'Berhasil',
+            value: stats.berhasil,
+            icon: CheckCircle2,
+            color: 'bg-emerald-50 text-emerald-600',
+            description: 'Aktivitas yang berhasil',
+        },
+        {
+            label: 'Gagal',
+            value: stats.gagal,
+            icon: XCircle,
+            color: 'bg-red-50 text-red-600',
+            description: 'Aktivitas yang gagal',
+        },
+    ];
 
     return (
         <DashboardLayout
             title="Monitoring Aktivitas"
-            subtitle="Pantau riwayat aktivitas dan keamanan sistem SIKAP."
+            subtitle="Pantau dan tinjau aktivitas pengguna dalam sistem SIKAP."
         >
             <div className="space-y-6">
 
-                {/* Statistik */}
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                    <StatCard
-                        title="Total Aktivitas"
-                        value={aktivitas.length}
-                        description="Seluruh aktivitas dalam data simulasi"
-                        icon={Activity}
-                        color="blue"
-                    />
-                    <StatCard
-                        title="Aktivitas Hari Ini"
-                        value={totalHariIni}
-                        description="Aktivitas yang tercatat hari ini"
-                        icon={CalendarDays}
-                        color="green"
-                    />
-                    <StatCard
-                        title="Perlu Perhatian"
-                        value={totalMencurigakan}
-                        description="Aktivitas yang ditandai mencurigakan"
-                        icon={AlertTriangle}
-                        color="red"
-                    />
+                {/* HEADER */}
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h2 className="text-xl font-bold text-slate-800">
+                            Riwayat Aktivitas Sistem
+                        </h2>
+                        <p className="mt-1 text-sm text-slate-500">
+                            Data aktivitas yang tercatat dari penggunaan aplikasi.
+                        </p>
+                    </div>
+
+                    <button
+                        onClick={() => ambilAktivitas(true)}
+                        disabled={loading || refreshing}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                        <RefreshCw
+                            size={16}
+                            className={refreshing ? 'animate-spin' : ''}
+                        />
+                        Muat Ulang
+                    </button>
                 </div>
 
-                {/* Filter */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5">
-                    <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                        <div>
-                            <h3 className="font-bold text-slate-800">Riwayat Aktivitas</h3>
-                            <p className="mt-1 text-sm text-slate-500">
-                                Cari dan filter aktivitas yang tercatat.
-                            </p>
-                        </div>
-                        <button
-                            onClick={muatUlang}
-                            className="flex w-fit items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-                        >
-                            <RefreshCw size={16} />
-                            Muat Ulang
-                        </button>
-                    </div>
+                {/* STATISTIK */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    {statistik.map((item) => {
+                        const Icon = item.icon;
 
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
-                        <div className="relative xl:col-span-2">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                            <input
-                                type="text"
-                                value={pencarian}
-                                onChange={e => setPencarian(e.target.value)}
-                                placeholder="Cari nama atau aktivitas..."
-                                className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                            />
-                        </div>
+                        return (
+                            <div
+                                key={item.label}
+                                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+                            >
+                                <div className="flex items-start justify-between">
+                                    <div>
+                                        <p className="text-sm font-medium text-slate-500">
+                                            {item.label}
+                                        </p>
 
-                        <select
-                            value={filterRole}
-                            onChange={e => setFilterRole(e.target.value)}
-                            className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-                        >
-                            <option value="semua">Semua Role</option>
-                            <option value="user">Warga</option>
-                            <option value="admin">Administrator</option>
-                            <option value="super_admin">Super Admin</option>
-                        </select>
-
-                        <select
-                            value={filterKategori}
-                            onChange={e => setFilterKategori(e.target.value)}
-                            className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-                        >
-                            <option value="semua">Semua Kategori</option>
-                            <option value="Autentikasi">Autentikasi</option>
-                            <option value="Informasi">Informasi</option>
-                            <option value="Media Sosial">Media Sosial</option>
-                            <option value="Moderasi">Moderasi</option>
-                            <option value="Partisipasi">Partisipasi</option>
-                            <option value="Manajemen Pengguna">Manajemen Pengguna</option>
-                            <option value="Sistem">Sistem</option>
-                        </select>
-
-                        <select
-                            value={filterStatus}
-                            onChange={e => setFilterStatus(e.target.value)}
-                            className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-500"
-                        >
-                            <option value="semua">Semua Status</option>
-                            <option value="berhasil">Berhasil</option>
-                            <option value="mencurigakan">Mencurigakan</option>
-                        </select>
-                    </div>
-
-                    <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-2">
-                            <CalendarDays size={17} className="text-slate-400" />
-                            <input
-                                type="date"
-                                value={tanggal}
-                                onChange={e => setTanggal(e.target.value)}
-                                className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 outline-none focus:border-blue-500"
-                            />
-                        </div>
-
-                        <button
-                            onClick={resetFilter}
-                            className="w-fit text-sm font-semibold text-blue-700 hover:text-blue-900"
-                        >
-                            Reset Filter
-                        </button>
-                    </div>
-                </div>
-
-                {/* Daftar aktivitas */}
-                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                    <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-                        <div>
-                            <h3 className="font-bold text-slate-800">Daftar Aktivitas</h3>
-                            <p className="mt-1 text-sm text-slate-500">
-                                Menampilkan {hasilFilter.length} dari {aktivitas.length} aktivitas
-                            </p>
-                        </div>
-                        <Filter size={20} className="text-slate-400" />
-                    </div>
-
-                    {hasilFilter.length === 0 ? (
-                        <div className="px-5 py-16 text-center">
-                            <Activity size={38} className="mx-auto text-slate-300" />
-                            <h4 className="mt-3 font-semibold text-slate-700">
-                                Aktivitas tidak ditemukan
-                            </h4>
-                            <p className="mt-1 text-sm text-slate-500">
-                                Coba ubah kata kunci atau filter pencarian.
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="divide-y divide-slate-100">
-                            {hasilFilter.map(item => (
-                                <div
-                                    key={item.id}
-                                    className="flex flex-col gap-4 px-5 py-4 transition hover:bg-slate-50 md:flex-row md:items-center md:justify-between"
-                                >
-                                    <div className="flex min-w-0 items-start gap-3">
-                                        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                                            item.status === 'mencurigakan'
-                                                ? 'bg-red-50 text-red-600'
-                                                : 'bg-blue-50 text-blue-700'
-                                        }`}>
-                                            {item.kategori === 'Autentikasi' ? (
-                                                <LogIn size={19} />
-                                            ) : item.kategori === 'Informasi' ? (
-                                                <FileText size={19} />
-                                            ) : item.kategori === 'Media Sosial' || item.kategori === 'Moderasi' ? (
-                                                <MessageSquare size={19} />
-                                            ) : item.kategori === 'Manajemen Pengguna' ? (
-                                                <Users size={19} />
-                                            ) : item.kategori === 'Sistem' ? (
-                                                <Settings size={19} />
-                                            ) : (
-                                                <Activity size={19} />
-                                            )}
-                                        </div>
-
-                                        <div className="min-w-0">
-                                            <p className="font-semibold text-slate-800">
-                                                {item.aktivitas}
-                                            </p>
-                                            <p className="mt-1 text-sm text-slate-600">
-                                                {item.nama}
-                                            </p>
-                                            <div className="mt-2 flex flex-wrap items-center gap-2">
-                                                <RoleBadge role={item.role} />
-                                                <StatusBadge status={item.status} />
-                                                <span className="text-xs text-slate-400">
-                                                    {item.kategori}
-                                                </span>
-                                            </div>
-                                        </div>
+                                        <h3 className="mt-2 text-2xl font-bold text-slate-800">
+                                            {loading ? '...' : item.value.toLocaleString('id-ID')}
+                                        </h3>
                                     </div>
 
-                                    <div className="flex items-center justify-between gap-4 md:justify-end">
-                                        <div className="text-left md:text-right">
-                                            <p className="flex items-center gap-1 text-xs text-slate-500 md:justify-end">
-                                                <Clock size={13} />
-                                                {formatRelatif(item.waktu)}
-                                            </p>
-                                            <p className="mt-1 text-xs text-slate-400">
-                                                {formatWaktu(item.waktu)}
-                                            </p>
-                                        </div>
-
-                                        <button
-                                            onClick={() => setAktivitasTerpilih(item)}
-                                            className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-                                        >
-                                            <Eye size={16} />
-                                            Detail
-                                        </button>
+                                    <div className={`rounded-xl p-3 ${item.color}`}>
+                                        <Icon size={21} />
                                     </div>
                                 </div>
-                            ))}
+
+                                <p className="mt-3 text-xs text-slate-400">
+                                    {item.description}
+                                </p>
+                            </div>
+                        );
+                    })}
+                </div>
+
+                {/* INFORMASI */}
+                <div className="flex gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4">
+                    <ShieldCheck
+                        size={20}
+                        className="mt-0.5 shrink-0 text-blue-600"
+                    />
+
+                    <div>
+                        <p className="text-sm font-semibold text-blue-800">
+                            Informasi Monitoring
+                        </p>
+                        <p className="mt-1 text-sm leading-relaxed text-blue-700">
+                            Halaman ini menampilkan aktivitas yang berhasil dicatat
+                            oleh sistem, termasuk aktivitas akun dan perubahan data.
+                            Aktivitas sebelum fitur pencatatan diterapkan tidak
+                            otomatis muncul di sini.
+                        </p>
+                    </div>
+                </div>
+
+                {/* ERROR */}
+                {error && (
+                    <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-start gap-2">
+                            <AlertCircle
+                                size={19}
+                                className="mt-0.5 shrink-0 text-red-600"
+                            />
+                            <p className="text-sm text-red-700">
+                                {error}
+                            </p>
+                        </div>
+
+                        <button
+                            onClick={() => ambilAktivitas(true)}
+                            className="shrink-0 text-sm font-semibold text-red-700 hover:underline"
+                        >
+                            Coba Lagi
+                        </button>
+                    </div>
+                )}
+
+                {/* FILTER DAN TABEL */}
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+
+                    <div className="border-b border-slate-100 p-5">
+                        <div className="flex flex-col gap-4">
+                            <div className="flex items-center gap-2">
+                                <Filter size={18} className="text-slate-500" />
+                                <h3 className="font-bold text-slate-800">
+                                    Filter Aktivitas
+                                </h3>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
+
+                                {/* PENCARIAN */}
+                                <div className="relative xl:col-span-2">
+                                    <Search
+                                        size={17}
+                                        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                                    />
+
+                                    <input
+                                        type="text"
+                                        value={search}
+                                        onChange={(e) =>
+                                            ubahFilter(setSearch, e.target.value)
+                                        }
+                                        placeholder="Cari nama, email, aktivitas..."
+                                        className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                                    />
+                                </div>
+
+                                {/* ROLE */}
+                                <select
+                                    value={filterRole}
+                                    onChange={(e) =>
+                                        ubahFilter(setFilterRole, e.target.value)
+                                    }
+                                    className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600 outline-none focus:border-blue-500"
+                                >
+                                    <option value="">Semua Role</option>
+                                    <option value="user">Warga</option>
+                                    <option value="admin">Administrator</option>
+                                    <option value="super_admin">Super Admin</option>
+                                </select>
+
+                                {/* KATEGORI */}
+                                <select
+                                    value={filterKategori}
+                                    onChange={(e) =>
+                                        ubahFilter(setFilterKategori, e.target.value)
+                                    }
+                                    className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600 outline-none focus:border-blue-500"
+                                >
+                                    <option value="">Semua Kategori</option>
+                                    <option value="Autentikasi">Autentikasi</option>
+                                    <option value="Akun">Akun</option>
+                                    <option value="Informasi">Informasi</option>
+                                    <option value="Partisipasi">Partisipasi</option>
+                                    <option value="Media Sosial">Media Sosial</option>
+                                    <option value="Moderasi">Moderasi</option>
+                                    <option value="Manajemen Pengguna">Manajemen Pengguna</option>
+                                    <option value="Sistem">Sistem</option>
+                                </select>
+
+                                {/* STATUS */}
+                                <select
+                                    value={filterStatus}
+                                    onChange={(e) =>
+                                        ubahFilter(setFilterStatus, e.target.value)
+                                    }
+                                    className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600 outline-none focus:border-blue-500"
+                                >
+                                    <option value="">Semua Status</option>
+                                    <option value="berhasil">Berhasil</option>
+                                    <option value="gagal">Gagal</option>
+                                </select>
+
+                                {/* TANGGAL */}
+                                <div className="relative">
+                                    <CalendarDays
+                                        size={16}
+                                        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                                    />
+
+                                    <input
+                                        type="date"
+                                        value={filterTanggal}
+                                        onChange={(e) =>
+                                            ubahFilter(setFilterTanggal, e.target.value)
+                                        }
+                                        className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-2 text-sm text-slate-600 outline-none focus:border-blue-500"
+                                    />
+                                </div>
+                            </div>
+
+                            {adaFilter && (
+                                <div className="flex justify-end">
+                                    <button
+                                        onClick={resetFilter}
+                                        className="text-sm font-semibold text-blue-600 hover:text-blue-700"
+                                    >
+                                        Reset Filter
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* HEADER TABEL */}
+                    <div className="flex flex-col gap-1 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            <h3 className="font-bold text-slate-800">
+                                Daftar Aktivitas
+                            </h3>
+                            <p className="mt-1 text-xs text-slate-500">
+                                Menampilkan {aktivitas.length} data pada halaman ini
+                                dari {totalData.toLocaleString('id-ID')} aktivitas.
+                            </p>
+                        </div>
+                    </div>
+
+                    {/* ISI TABEL */}
+                    <div className="overflow-x-auto">
+
+                        {loading ? (
+                            <div className="flex min-h-64 flex-col items-center justify-center gap-3">
+                                <LoaderCircle
+                                    size={32}
+                                    className="animate-spin text-blue-600"
+                                />
+                                <p className="text-sm text-slate-500">
+                                    Mengambil data aktivitas...
+                                </p>
+                            </div>
+                        ) : aktivitas.length === 0 ? (
+                            <div className="flex min-h-64 flex-col items-center justify-center px-5 text-center">
+                                <div className="mb-3 rounded-full bg-slate-100 p-4">
+                                    <Activity size={28} className="text-slate-400" />
+                                </div>
+
+                                <h4 className="font-semibold text-slate-700">
+                                    Belum Ada Aktivitas
+                                </h4>
+
+                                <p className="mt-1 max-w-sm text-sm text-slate-500">
+                                    Belum ada data aktivitas yang sesuai dengan
+                                    pencarian atau filter yang digunakan.
+                                </p>
+                            </div>
+                        ) : (
+                            <table className="w-full min-w-[900px] text-left">
+                                <thead className="bg-slate-50">
+                                    <tr className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                        <th className="px-5 py-4">Pengguna</th>
+                                        <th className="px-5 py-4">Aktivitas</th>
+                                        <th className="px-5 py-4">Kategori</th>
+                                        <th className="px-5 py-4">Waktu</th>
+                                        <th className="px-5 py-4">Status</th>
+                                        <th className="px-5 py-4 text-center">Detail</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody className="divide-y divide-slate-100">
+                                    {aktivitas.map((item) => (
+                                        <tr
+                                            key={item.id}
+                                            className="transition hover:bg-slate-50"
+                                        >
+                                            <td className="px-5 py-4">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600">
+                                                        <UserRound size={18} />
+                                                    </div>
+
+                                                    <div>
+                                                        <p className="text-sm font-semibold text-slate-800">
+                                                            {item.nama}
+                                                        </p>
+
+                                                        <p className="mt-0.5 text-xs text-slate-500">
+                                                            {item.email}
+                                                        </p>
+
+                                                        <span className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${getRoleStyle(item.role)}`}>
+                                                            {labelRole(item.role)}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </td>
+
+                                            <td className="px-5 py-4">
+                                                <p className="text-sm font-semibold text-slate-700">
+                                                    {item.aktivitas}
+                                                </p>
+
+                                                <p className="mt-1 max-w-xs truncate text-xs text-slate-500">
+                                                    {item.detail}
+                                                </p>
+                                            </td>
+
+                                            <td className="px-5 py-4">
+                                                <span className="inline-flex rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                                                    {item.kategori}
+                                                </span>
+                                            </td>
+
+                                            <td className="px-5 py-4">
+                                                <div className="flex items-center gap-2 text-sm text-slate-600">
+                                                    <Clock3 size={15} className="text-slate-400" />
+                                                    {formatTanggalSingkat(item.waktu)}
+                                                </div>
+                                            </td>
+
+                                            <td className="px-5 py-4">
+                                                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${getStatusStyle(item.status)}`}>
+                                                    {item.status === 'berhasil' ? (
+                                                        <CheckCircle2 size={13} />
+                                                    ) : (
+                                                        <XCircle size={13} />
+                                                    )}
+                                                    {labelStatus(item.status)}
+                                                </span>
+                                            </td>
+
+                                            <td className="px-5 py-4 text-center">
+                                                <button
+                                                    onClick={() => setSelectedAktivitas(item)}
+                                                    title="Lihat detail"
+                                                    className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
+                                                >
+                                                    <Eye size={17} />
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        )}
+                    </div>
+
+                    {/* PAGINATION */}
+                    {!loading && aktivitas.length > 0 && (
+                        <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                            <p className="text-sm text-slate-500">
+                                Halaman {currentPage} dari {lastPage}
+                            </p>
+
+                            <div className="flex items-center gap-2">
+                                <button
+                                    onClick={() => gantiHalaman(currentPage - 1)}
+                                    disabled={currentPage <= 1}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                    <ChevronLeft size={16} />
+                                    Sebelumnya
+                                </button>
+
+                                <button
+                                    onClick={() => gantiHalaman(currentPage + 1)}
+                                    disabled={currentPage >= lastPage}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                    Selanjutnya
+                                    <ChevronRight size={16} />
+                                </button>
+                            </div>
                         </div>
                     )}
                 </div>
+            </div>
 
-                {/* Catatan */}
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-                    <div className="flex items-start gap-3">
-                        <AlertTriangle size={19} className="mt-0.5 shrink-0 text-amber-700" />
-                        <div>
-                            <h4 className="font-semibold text-amber-900">
-                                Catatan Monitoring
-                            </h4>
-                            <p className="mt-1 text-sm leading-relaxed text-amber-800">
-                                Data aktivitas pada halaman ini masih berupa simulasi.
-                                Alamat IP dan aktivitas mencurigakan merupakan contoh,
-                                bukan hasil pemantauan pengguna secara nyata. Nantinya
-                                riwayat akan diambil dari log aktivitas backend Laravel.
-                            </p>
+            {/* MODAL DETAIL */}
+            {selectedAktivitas && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+                    onClick={() => setSelectedAktivitas(null)}
+                >
+                    <div
+                        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+                            <div>
+                                <h3 className="text-lg font-bold text-slate-800">
+                                    Detail Aktivitas
+                                </h3>
+                                <p className="mt-1 text-xs text-slate-500">
+                                    Informasi lengkap aktivitas pengguna.
+                                </p>
+                            </div>
+
+                            <button
+                                onClick={() => setSelectedAktivitas(null)}
+                                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                            >
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <div className="space-y-5 p-6">
+
+                            {/* PENGGUNA */}
+                            <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-4">
+                                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 text-blue-600">
+                                    <UserRound size={22} />
+                                </div>
+
+                                <div className="min-w-0">
+                                    <p className="font-bold text-slate-800">
+                                        {selectedAktivitas.nama}
+                                    </p>
+                                    <p className="mt-0.5 break-all text-sm text-slate-500">
+                                        {selectedAktivitas.email}
+                                    </p>
+                                    <span className={`mt-2 inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${getRoleStyle(selectedAktivitas.role)}`}>
+                                        {labelRole(selectedAktivitas.role)}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* INFORMASI AKTIVITAS */}
+                            <div className="space-y-4">
+                                <div>
+                                    <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                        Aktivitas
+                                    </p>
+                                    <p className="text-sm font-semibold text-slate-800">
+                                        {selectedAktivitas.aktivitas}
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                        Detail
+                                    </p>
+                                    <div className="rounded-xl border border-slate-200 bg-white p-3">
+                                        <div className="flex items-start gap-2">
+                                            <FileText size={17} className="mt-0.5 shrink-0 text-slate-400" />
+                                            <p className="text-sm leading-relaxed text-slate-600">
+                                                {selectedAktivitas.detail}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <div>
+                                        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                            Kategori
+                                        </p>
+                                        <p className="text-sm font-medium text-slate-700">
+                                            {selectedAktivitas.kategori}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                            Status
+                                        </p>
+                                        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${getStatusStyle(selectedAktivitas.status)}`}>
+                                            {selectedAktivitas.status === 'berhasil' ? (
+                                                <CheckCircle2 size={13} />
+                                            ) : (
+                                                <XCircle size={13} />
+                                            )}
+                                            {labelStatus(selectedAktivitas.status)}
+                                        </span>
+                                    </div>
+
+                                    <div>
+                                        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                            Waktu
+                                        </p>
+                                        <div className="flex items-center gap-2 text-sm text-slate-700">
+                                            <CalendarDays size={15} className="text-slate-400" />
+                                            {formatTanggal(selectedAktivitas.waktu)}
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                            Alamat IP
+                                        </p>
+                                        <div className="flex items-center gap-2 text-sm text-slate-700">
+                                            <Globe size={15} className="text-slate-400" />
+                                            {selectedAktivitas.ip}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                                        User Agent
+                                    </p>
+                                    <div className="flex items-start gap-2 rounded-xl bg-slate-50 p-3">
+                                        <Monitor size={16} className="mt-0.5 shrink-0 text-slate-400" />
+                                        <p className="break-all text-xs leading-relaxed text-slate-600">
+                                            {selectedAktivitas.userAgent}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="border-t border-slate-100 px-6 py-4">
+                            <button
+                                onClick={() => setSelectedAktivitas(null)}
+                                className="w-full rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700"
+                            >
+                                Tutup
+                            </button>
                         </div>
                     </div>
                 </div>
-
-                <DetailModal
-                    data={aktivitasTerpilih}
-                    onClose={() => setAktivitasTerpilih(null)}
-                />
-            </div>
+            )}
         </DashboardLayout>
     );
 }
